@@ -308,8 +308,18 @@ function slider(labelText, { min, max, value, step = 1 }, onInput) {
     onInput(Number(input.value));
   });
   f.append(input, val);
-  /** Move the slider to match a change made elsewhere, without firing it. */
-  f.setValue = (v) => { input.value = v; val.textContent = String(v); };
+  /**
+   * Move the slider to match a change made elsewhere, without firing it.
+   * A typed list can be shorter than the slider's minimum (two values
+   * against four for sorting), so the range widens to fit rather than
+   * the thumb sitting at 4 beside a label saying 2. The next rebuild
+   * puts the normal range back.
+   */
+  f.setValue = (v) => {
+    if (v < Number(input.min)) input.min = v;
+    input.value = v;
+    val.textContent = String(v);
+  };
   return f;
 }
 

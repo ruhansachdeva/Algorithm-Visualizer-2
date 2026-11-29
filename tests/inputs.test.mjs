@@ -162,9 +162,13 @@ export async function run() {
       const field = type(box, '9 2 7 x');
       check(JSON.stringify(read().array) === '[9,2,7]', `typing "9 2 7 x" gave ${JSON.stringify(read().array)}`);
       check(byClass(box, 'typed-note').textContent.includes('not a number'), 'the skipped "x" was not explained');
+      type(box, '3 1');
+      const items = box.children[0].querySelector('input');
+      check(Number(items.min) <= 2 && Number(items.value) === 2,
+        `two typed values left the slider at ${items.value} (min ${items.min}) beside a label saying 2`);
       type(box, '4');
       check(field.classList.contains('invalid'), 'one value should mark the field, since a sort needs two');
-      check(JSON.stringify(read().array) === '[9,2,7]', 'an unusable entry replaced the last good run');
+      check(JSON.stringify(read().array) === '[3,1]', 'an unusable entry replaced the last good run');
 
       // A generator control takes over again and empties the field.
       const slider = box.children[0].querySelector('input');
