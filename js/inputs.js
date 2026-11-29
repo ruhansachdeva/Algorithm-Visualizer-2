@@ -16,7 +16,7 @@ import { parseValues, LIMITS, BOGO_MOST } from './custom-input.mjs';
 export const state = {
   // `typed` is true while the data is what someone typed, not generated.
   array:  { size: 30, dist: 'random', data: null, typed: false },
-  search: { size: 24, target: 7, data: null, presorted: true },
+  search: { size: 24, target: 7, data: null, presorted: true, typed: false },
   kth:    { size: 24, k: 11, data: null },
   graph:  { size: 9, extra: 0.35, negativeCycle: false, cache: null, key: '' },
   tree:   { size: 10, sorted: false, values: null, target: null },
@@ -478,24 +478,53 @@ const builders = {
       while (pool.size < s.size) pool.add(1 + Math.floor(random() * 99));
       s.data = [...pool];
       if (s.presorted) s.data.sort((a, b) => a - b);
+      s.typed = false;
+      typed?.clear();
     };
     const inOrder = (a) => a.every((v, i) => i === 0 || a[i - 1] <= v);
+    let typed = null;
     if (!s.data || s.data.length !== s.size || (s.presorted && !inOrder(s.data))) regen();
 
     const targetField = numberBox('target', s.target, (v) => { s.target = v; rerun(); });
     if (s.target === null || s.target === undefined) s.target = s.data[Math.floor(random() * s.data.length)];
 
+    const sizeField = slider('items', { min: 4, max: 90, value: s.size }, (v) => { s.size = v; regen(); rerun(); });
+    // A dropdown rather than a toggle button: "list: sorted" read as a
+    // label rather than a control, so nobody found it.
+    const orderField = selectBox('list order', [['sorted', 'already sorted'], ['unsorted', 'unsorted']],
+      s.presorted ? 'sorted' : 'unsorted', (v) => {
+        s.presorted = v === 'sorted';
+        regen();
+        rebuild(box, algo, rerun);
+      });
+
+    const hintText = () => (!s.presorted && needsSorted
+      ? 'the list is unsorted, so this algorithm must sort it first — and the sort is counted'
+      : needsSorted
+        ? 'try "list: unsorted" — binary-style searches have to sort first, and that is not free'
+        : 'this one works on any order, which is the whole point of the unsorted option');
+    const hint = el('span', 'field', hintText());
+    hint.style.opacity = '.7';
+
+    // A typed list is used in the order it was typed. Whether that order
+    // is sorted decides the list-order setting, not the other way round:
+    // typing an unsorted list for Binary Search should show the cost of
+    // sorting it, which is the lesson that setting exists to teach.
+    typed = typedField(LIMITS.search, s.typed ? s.data : null, (values) => {
+      s.typed = true;
+      s.data = values;
+      s.size = values.length;
+      s.presorted = inOrder(values);
+      orderField.querySelector('select').value = s.presorted ? 'sorted' : 'unsorted';
+      hint.textContent = hintText();
+      setSlider(sizeField, values.length);
+      rerun();
+    });
+
     box.append(
-      slider('items', { min: 4, max: 90, value: s.size }, (v) => { s.size = v; regen(); rerun(); }),
+      sizeField,
       targetField,
-      // A dropdown rather than a toggle button: "list: sorted" read as a
-      // label rather than a control, so nobody found it.
-      selectBox('list order', [['sorted', 'already sorted'], ['unsorted', 'unsorted']],
-        s.presorted ? 'sorted' : 'unsorted', (v) => {
-          s.presorted = v === 'sorted';
-          regen();
-          rebuild(box, algo, rerun);
-        }),
+      orderField,
       button('pick one that exists', () => {
         s.target = s.data[Math.floor(random() * s.data.length)];
         targetField.querySelector('input').value = s.target;
@@ -509,15 +538,9 @@ const builders = {
         rerun();
       }),
       button('new list', () => { reseed(); regen(); rerun(); }),
+      typed,
+      hint,
     );
-
-    const hint = el('span', 'field', !s.presorted && needsSorted
-      ? 'the list is unsorted, so this algorithm must sort it first — and the sort is counted'
-      : needsSorted
-        ? 'try "list: unsorted" — binary-style searches have to sort first, and that is not free'
-        : 'this one works on any order, which is the whole point of the unsorted option');
-    hint.style.opacity = '.7';
-    box.append(hint);
 
     return () => ({ array: s.data, target: s.target, presorted: s.presorted });
   },
