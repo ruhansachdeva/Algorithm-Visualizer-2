@@ -1,5 +1,5 @@
 import { random, reseed } from './rng.js';
-import { parseValues, LIMITS, BOGO_MOST } from './custom-input.mjs';
+import { parseValues, encodeValues, decodeValues, LIMITS, BOGO_MOST } from './custom-input.mjs';
 
 /* ============================================================
    Input controls
@@ -399,6 +399,80 @@ function setSlider(f, value) {
 
 export const ui = { el, field, slider, button, selectBox, numberBox };
 
+/* ───────────────────── typed values ───────────────── */
+
+/** True if every value is at least the one before it (`strict`: greater). */
+const ascending = (a, strict = false) =>
+  a.every((v, i) => i === 0 || (strict ? a[i - 1] < v : a[i - 1] <= v));
+
+/**
+ * What taking on a typed list means for each input's state. Shared by
+ * the fields, as someone types, and by links that arrive with values.
+ */
+const adoptTyped = {
+  array(values) {
+    const s = state.array;
+    Object.assign(s, { typed: true, data: values, size: values.length });
+  },
+  search(values) {
+    const s = state.search;
+    // The typed order decides "list order", not the other way round.
+    Object.assign(s, { typed: true, data: values, size: values.length, presorted: ascending(values) });
+  },
+  tree(values) {
+    const s = state.tree;
+    Object.assign(s, { typed: true, values, size: values.length, sorted: values.length > 1 && ascending(values, true) });
+    // A target left over from the generated keys would almost never be
+    // in the typed ones, and every search would end "not found". Unless
+    // someone typed a target themselves, follow the last key typed: it
+    // is always a leaf, so the search has the whole way down to go. (The
+    // first would be the root, found in one comparison, and the field
+    // fills in order.)
+    if (!s.pickedTarget) s.target = values[values.length - 1];
+  },
+};
+
+/** The parser's rules for one algorithm, or null if it takes no typed values. */
+function typedRules(algo) {
+  const rules = LIMITS[algo.input];
+  if (!rules || !adoptTyped[algo.input]) return null;
+  // Bogo Sort averages n·n! shuffles, so it gets a ceiling of its own.
+  return algo.id === 'bogo' ? { ...rules, most: BOGO_MOST } : rules;
+}
+
+/** The values in use, ready for the URL, if they were typed; otherwise null. */
+export function typedValues(algo) {
+  const s = state[algo.input];
+  if (!typedRules(algo) || !s?.typed) return null;
+  return encodeValues(algo.input === 'tree' ? s.values : s.data);
+}
+
+/**
+ * Take on values that arrived in a link. They go through the same parser
+ * as typing does, so a hand-edited link cannot smuggle in anything the
+ * field would have refused. Returns false if nothing usable was left.
+ */
+export function applyTypedValues(algo, text) {
+  const rules = typedRules(algo);
+  if (!rules) return false;
+  const { values, ok } = parseValues(decodeValues(text).join(' '), rules);
+  if (!ok) return false;
+  adoptTyped[algo.input](values);
+  return true;
+}
+
+/**
+ * Hand an input back to the generator, for a link that names no values.
+ * The data is dropped so the next build makes it afresh from the seed.
+ */
+export function clearTypedValues(algo) {
+  const s = state[algo.input];
+  if (!typedRules(algo) || !s?.typed) return false;
+  s.typed = false;
+  if (algo.input === 'tree') s.values = null; else s.data = null;
+  return true;
+}
+
 /* ───────────────────── per-type controls ───────────────── */
 
 const DISTRIBUTIONS = [
@@ -418,10 +492,10 @@ const builders = {
     const s = state.array;
     if (!s.data || s.data.length !== s.size) s.data = generateArray(s.size, s.dist);
 
-    // Bogo Sort averages n·n! shuffles, so it gets a ceiling of its own.
-    // Typed values are trimmed rather than replaced: they were chosen.
+    // Bogo Sort's ceiling, from typedRules. Typed values are trimmed
+    // rather than replaced: someone chose them.
     const bogo = algo.id === 'bogo';
-    const most = bogo ? BOGO_MOST : LIMITS.array.most;
+    const { most } = typedRules(algo);
     let trimmed = 0;
     if (bogo && s.size > BOGO_MOST) {
       if (s.typed) {
@@ -443,10 +517,8 @@ const builders = {
       s.data = generateArray(v, s.dist);
       rerun();
     });
-    const typed = typedField({ ...LIMITS.array, most }, s.typed ? s.data : null, (values) => {
-      s.typed = true;
-      s.data = values;
-      s.size = values.length;
+    const typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
+      adoptTyped.array(values);
       setSlider(sizeField, values.length);
       rerun();
     });
@@ -481,9 +553,8 @@ const builders = {
       s.typed = false;
       typed?.clear();
     };
-    const inOrder = (a) => a.every((v, i) => i === 0 || a[i - 1] <= v);
     let typed = null;
-    if (!s.data || s.data.length !== s.size || (s.presorted && !inOrder(s.data))) regen();
+    if (!s.data || s.data.length !== s.size || (s.presorted && !ascending(s.data))) regen();
 
     const targetField = numberBox('target', s.target, (v) => { s.target = v; rerun(); });
     if (s.target === null || s.target === undefined) s.target = s.data[Math.floor(random() * s.data.length)];
@@ -510,11 +581,8 @@ const builders = {
     // is sorted decides the list-order setting, not the other way round:
     // typing an unsorted list for Binary Search should show the cost of
     // sorting it, which is the lesson that setting exists to teach.
-    typed = typedField(LIMITS.search, s.typed ? s.data : null, (values) => {
-      s.typed = true;
-      s.data = values;
-      s.size = values.length;
-      s.presorted = inOrder(values);
+    typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
+      adoptTyped.search(values);
       orderField.querySelector('select').value = s.presorted ? 'sorted' : 'unsorted';
       hint.textContent = hintText();
       setSlider(sizeField, values.length);
@@ -1058,23 +1126,12 @@ const builders = {
 
     // Typed keys go in in the order they were typed, which is the whole
     // point: the shape of a BST is decided by insertion order.
-    typed = typedField(LIMITS.tree, s.typed ? s.values : null, (values) => {
-      s.typed = true;
-      s.values = values;
-      s.size = values.length;
-      s.sorted = values.length > 1 && values.every((v, i) => i === 0 || values[i - 1] < v);
+    typed = typedField(typedRules(algo), s.typed ? s.values : null, (values) => {
+      adoptTyped.tree(values);
       orderButton.textContent = orderLabel();
       orderButton.classList.toggle('on', s.sorted);
       hint.textContent = hintText();
-      // A target left over from the generated keys would almost never be
-      // in the typed ones, and every search would end "not found". Unless
-      // someone typed a target themselves, follow the last key typed: it is always a leaf,
-      // so the search has the whole way down to go. (The first would be
-      // the root, found in one comparison, and the field fills in order.)
-      if (!s.pickedTarget) {
-        s.target = values[values.length - 1];
-        showTarget();
-      }
+      showTarget();
       setSlider(sizeField, values.length);
       rerun();
     });
