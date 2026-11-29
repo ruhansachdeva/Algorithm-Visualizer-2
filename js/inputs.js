@@ -308,6 +308,8 @@ function slider(labelText, { min, max, value, step = 1 }, onInput) {
     onInput(Number(input.value));
   });
   f.append(input, val);
+  /** Move the slider to match a change made elsewhere, without firing it. */
+  f.setValue = (v) => { input.value = v; val.textContent = String(v); };
   return f;
 }
 
@@ -388,13 +390,6 @@ function typedField(rules, now, onValues) {
   /** Explain something the field's owner did to the values. */
   f.say = (text) => { note.textContent = text; };
   return f;
-}
-
-/** Move a slider built by slider() without firing its handler. */
-function setSlider(f, value) {
-  const input = f.querySelector('input');
-  input.value = value;
-  f.querySelector('.val').textContent = String(value);
 }
 
 export const ui = { el, field, slider, button, selectBox, numberBox };
@@ -519,7 +514,7 @@ const builders = {
     });
     const typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
       adoptTyped.array(values);
-      setSlider(sizeField, values.length);
+      sizeField.setValue(values.length);
       rerun();
     });
 
@@ -585,7 +580,7 @@ const builders = {
       adoptTyped.search(values);
       orderField.querySelector('select').value = s.presorted ? 'sorted' : 'unsorted';
       hint.textContent = hintText();
-      setSlider(sizeField, values.length);
+      sizeField.setValue(values.length);
       rerun();
     });
 
@@ -1132,7 +1127,7 @@ const builders = {
       orderButton.classList.toggle('on', s.sorted);
       hint.textContent = hintText();
       showTarget();
-      setSlider(sizeField, values.length);
+      sizeField.setValue(values.length);
       rerun();
     });
 
