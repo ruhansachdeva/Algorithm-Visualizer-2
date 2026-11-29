@@ -83,6 +83,133 @@ export async function run() {
       check(key(a) === key(b),
         `${algo.id}: building its controls twice gave two different inputs, so a redraw would silently change the run`);
     }
+
+    /* ── typed values (#24) ── */
+    // Every algorithm that takes typed values has to run on them, from a
+    // link and from the field, and give the input back to the generator
+    // when asked. Values span the whole allowed range on purpose.
+    const { typedValues, applyTypedValues, clearTypedValues } = await load('inputs.js');
+    const TYPED = {
+      array:  [5, -3, 999, 0, 5, 12, -999, 7],
+      search: [40, 10, 30, 20, 999, 0],
+      tree:   [50, 30, 70, 20, 40, 60, 80, 0, 999],
+    };
+    /** Find a node in the fake DOM, which only does tag selectors. */
+    const find = (node, test) => {
+      if (test(node)) return node;
+      for (const kid of node.children || []) {
+        const hit = find(kid, test);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const byClass = (node, cls) => find(node, (n) => n.classList?.contains(cls));
+    const typedIn = (input, kind) => (kind === 'tree' ? input.values : input.array);
+
+    for (const algo of ALL) {
+      const values = TYPED[algo.input];
+      if (!values) continue;
+      setSeed('typed');
+
+      // from a link
+      check(applyTypedValues(algo, values.join(',')), `${algo.id} refused typed values from a link`);
+      const box = document.createElement('div');
+      const input = buildInputs(algo, box, () => {})();
+      check(JSON.stringify(typedIn(input, algo.input)) === JSON.stringify(values),
+        `${algo.id} did not run on the typed values: got ${JSON.stringify(typedIn(input, algo.input))}`);
+      check(typedValues(algo) === values.join(','),
+        `${algo.id}: the URL would carry ${typedValues(algo)}, not what was typed`);
+      check(byClass(box, 'typed')?.value === values.join(', '),
+        `${algo.id}: the field does not show the values a link brought`);
+
+      let frames;
+      try {
+        frames = record(algo.run(input), Math.min(algo.maxFrames ?? 60000, 60000));
+      } catch (err) {
+        check(false, `${algo.id} threw on typed values: ${err.message}`);
+        continue;
+      }
+      check(frames.length > 0 && frames.every((f) => f.note), `${algo.id} on typed values left a frame without a note`);
+      check(!frames[frames.length - 1]._truncated, `${algo.id} ran out of frames on ${values.length} typed values`);
+      // Bogo Sort is allowed to give up, and says so; eight values is
+      // about 320,000 shuffles on average, well past its limit.
+      const gaveUp = algo.id === 'bogo' && frames[frames.length - 1].note.includes('gave up');
+      if (algo.category === 'sorting' && !gaveUp) {
+        const want = JSON.stringify([...values].sort((x, y) => x - y));
+        check(JSON.stringify(frames[frames.length - 1].array) === want,
+          `${algo.id} did not sort the typed values: ${JSON.stringify(frames[frames.length - 1].array)}`);
+      }
+
+      // back to the generator
+      check(clearTypedValues(algo), `${algo.id}: clearing typed values did nothing`);
+      check(typedValues(algo) === null, `${algo.id}: typed values survived being cleared`);
+      const after = buildInputs(algo, document.createElement('div'), () => {})();
+      check(typedIn(after, algo.input)?.length > 0, `${algo.id}: nothing was generated after clearing`);
+      check(clearTypedValues(algo) === false, `${algo.id}: clearing twice claimed to change something`);
+    }
+
+    /* ── typing into the field, as a person would ── */
+    const type = (box, text) => {
+      const field = byClass(box, 'typed');
+      field.value = text;
+      field.fire('input');
+      return field;
+    };
+    {
+      const quick = ALL.find((a) => a.id === 'quick');
+      const box = document.createElement('div');
+      const read = buildInputs(quick, box, () => {});
+      const field = type(box, '9 2 7 x');
+      check(JSON.stringify(read().array) === '[9,2,7]', `typing "9 2 7 x" gave ${JSON.stringify(read().array)}`);
+      check(byClass(box, 'typed-note').textContent.includes('not a number'), 'the skipped "x" was not explained');
+      type(box, '4');
+      check(field.classList.contains('invalid'), 'one value should mark the field, since a sort needs two');
+      check(JSON.stringify(read().array) === '[9,2,7]', 'an unusable entry replaced the last good run');
+
+      // A generator control takes over again and empties the field.
+      const slider = box.children[0].querySelector('input');
+      slider.value = 12;
+      slider.fire('input');
+      check(read().array.length === 12 && field.value === '', 'the items slider did not hand back to the generator');
+      check(typedValues(quick) === null, 'the URL would still carry values after the slider took over');
+    }
+    {
+      const bogo = ALL.find((a) => a.id === 'bogo');
+      const box = document.createElement('div');
+      const read = buildInputs(bogo, box, () => {});
+      type(box, '9 8 7 6 5 4 3 2 1 0 11 12');
+      check(read().array.length === 9, `Bogo Sort took ${read().array.length} typed values, not 9`);
+      // Arriving at Bogo Sort with more already typed trims rather than replaces.
+      const quick = ALL.find((a) => a.id === 'quick');
+      applyTypedValues(quick, '1,2,3,4,5,6,7,8,9,10,11,12');
+      const trimmedBox = document.createElement('div');
+      const got = buildInputs(bogo, trimmedBox, () => {})().array;
+      check(JSON.stringify(got) === '[1,2,3,4,5,6,7,8,9]', `typed values reaching Bogo Sort became ${JSON.stringify(got)}`);
+      check(byClass(trimmedBox, 'typed-note').textContent.includes('first 9'), 'trimming for Bogo Sort was not explained');
+    }
+    {
+      const binary = ALL.find((a) => a.id === 'binary');
+      const box = document.createElement('div');
+      const read = buildInputs(binary, box, () => {});
+      type(box, '40 10 30 10');
+      check(JSON.stringify(read().array) === '[40,10,30]', 'a typed search list kept a repeat');
+      check(read().presorted === false, 'an unsorted typed list was treated as sorted');
+      check(box.querySelector('select').value === 'unsorted', 'the list-order dropdown did not follow the typed order');
+      type(box, '10 30 40');
+      check(read().presorted === true, 'a sorted typed list was treated as unsorted');
+    }
+    {
+      const search = ALL.find((a) => a.id === 'bst-search');
+      const box = document.createElement('div');
+      const read = buildInputs(search, box, () => {});
+      type(box, '50 30 70 20');
+      check(read().target === 20, `the target should follow the last key typed, got ${read().target}`);
+      const target = find(box, (n) => n.tagName === 'INPUT' && n.type === 'number');
+      target.value = 70;
+      target.fire('change');
+      type(box, '50 30 70 20 10');
+      check(read().target === 70, 'typing more keys overrode a target someone chose');
+    }
   } finally {
     uninstall();
   }
