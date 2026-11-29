@@ -711,6 +711,20 @@ input[type="range"]::-moz-range-thumb {
 .field input[type="number"] { width: 64px; }
 .field input:focus, .field select:focus { border-color: var(--accent); }
 
+/* The "your own" field: wide enough for a dozen values, and a note
+   beside it in the comparing colour, so a skipped value reads as
+   something to look at rather than as one more grey hint. */
+.field input.typed { width: 210px; }
+.field input.typed.invalid,
+.field input.typed.invalid:focus { border-color: var(--c-swap); }
+.typed-note {
+  color: var(--c-compare);
+  white-space: normal;
+  max-width: 360px;
+  line-height: 1.35;
+}
+.typed-note:empty { display: none; }
+
 .field .val {
   color: var(--text);
   font-family: var(--mono);
@@ -898,6 +912,10 @@ input[type="range"]::-moz-range-thumb {
   .inputs > * { max-width: 100%; min-width: 0; }
   .inputs .field { flex: 0 1 auto; }
   .field input[type="text"] { width: auto; max-width: 160px; min-width: 0; }
+  /* On a phone the field gets its own row, and the note goes under it. */
+  .typed-field { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; }
+  .field input.typed { flex: 1 1 140px; max-width: none; }
+  .typed-note { flex-basis: 100%; max-width: none; }
   .field input[type="range"] { width: 78px; }
   .field select { max-width: 140px; }
 
