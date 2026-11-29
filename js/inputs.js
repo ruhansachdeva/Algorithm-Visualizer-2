@@ -1,5 +1,5 @@
 import { random, reseed } from './rng.js';
-import { parseValues, LIMITS } from './custom-input.mjs';
+import { parseValues, LIMITS, BOGO_MOST } from './custom-input.mjs';
 
 /* ============================================================
    Input controls
@@ -385,6 +385,8 @@ function typedField(rules, now, onValues) {
   f.append(input, note);
   /** Empty the field, for when a generator takes over again. */
   f.clear = () => { input.value = ''; show({ ok: true, notes: [] }); };
+  /** Explain something the field's owner did to the values. */
+  f.say = (text) => { note.textContent = text; };
   return f;
 }
 
@@ -416,16 +418,32 @@ const builders = {
     const s = state.array;
     if (!s.data || s.data.length !== s.size) s.data = generateArray(s.size, s.dist);
 
+    // Bogo Sort averages n·n! shuffles, so it gets a ceiling of its own.
+    // Typed values are trimmed rather than replaced: they were chosen.
+    const bogo = algo.id === 'bogo';
+    const most = bogo ? BOGO_MOST : LIMITS.array.most;
+    let trimmed = 0;
+    if (bogo && s.size > BOGO_MOST) {
+      if (s.typed) {
+        trimmed = s.data.length - BOGO_MOST;
+        s.data = s.data.slice(0, BOGO_MOST);
+        s.size = BOGO_MOST;
+      } else {
+        s.size = 8;
+        s.data = generateArray(8, s.dist);
+      }
+    }
+
     // Every generator control hands the data back to the generator.
     const generated = () => { s.typed = false; typed.clear(); };
 
-    const sizeField = slider('items', { min: 4, max: algo.id === 'bogo' ? 9 : 120, value: Math.min(s.size, algo.id === 'bogo' ? 9 : 120) }, (v) => {
+    const sizeField = slider('items', { min: 4, max: most, value: Math.min(s.size, most) }, (v) => {
       generated();
       s.size = v;
       s.data = generateArray(v, s.dist);
       rerun();
     });
-    const typed = typedField(LIMITS.array, s.typed ? s.data : null, (values) => {
+    const typed = typedField({ ...LIMITS.array, most }, s.typed ? s.data : null, (values) => {
       s.typed = true;
       s.data = values;
       s.size = values.length;
@@ -444,11 +462,8 @@ const builders = {
       button('new array', () => { generated(); reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
       typed,
     );
+    if (trimmed) typed.say(`Bogo Sort keeps the first ${BOGO_MOST}; at 10 or more it averages tens of millions of shuffles`);
 
-    if (algo.id === 'bogo' && s.size > 9) {
-      s.size = 8;
-      s.data = generateArray(8, s.dist);
-    }
     return () => ({ array: s.data });
   },
 
