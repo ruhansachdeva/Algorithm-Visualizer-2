@@ -18,6 +18,7 @@ import { Player, record } from './engine/player.js';
 import { palette, fitCanvas } from './views/draw.js';
 import { barAt } from './views/array-view.js';
 import { navElement, rememberAlgo, requireMarkup } from './shared/chrome.js';
+import { parseHash as readHash, formatHash } from './shared/hash.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,38 +64,13 @@ let pendingStep = null;    // step requested by the URL, applied after recording
 let pendingRival = null;   // opponent named in the URL
 let pendingSeed = null;    // seed named in the URL
 
-/**
- * '#quick@120'            -> { id: 'quick', rival: null, step: 120 }
- * '#grid-bfs+grid-astar'  -> a race, shareable as a link
- */
-function parseHash() {
-  const raw = location.hash.slice(1);
-  if (!raw) return { id: '', rival: null, step: null };
-
-  // Peel the parts off in the order they can be separated: the seed is
-  // last, so it has to come off FIRST — otherwise '#bubble@40~zz9' reads
-  // its step as "40~zz9", which is not a number, and the seed vanishes.
-  const tilde = raw.indexOf('~');
-  const withoutSeed = tilde === -1 ? raw : raw.slice(0, tilde);
-  const seed = tilde === -1 ? null : raw.slice(tilde + 1);
-
-  const at = withoutSeed.indexOf('@');
-  const names = at === -1 ? withoutSeed : withoutSeed.slice(0, at);
-  const step = at === -1 ? null : Number(withoutSeed.slice(at + 1));
-
-  const plus = names.indexOf('+');
-  return {
-    id: plus === -1 ? names : names.slice(0, plus),
-    rival: plus === -1 ? null : names.slice(plus + 1),
-    step: Number.isFinite(step) ? step : null,
-    seed,
-  };
-}
+/** What the URL says right now: see shared/hash.mjs for the forms. */
+const parseHash = () => readHash(location.hash);
 
 /** Keep the URL in step with what is on screen, seed included. */
 function syncHash() {
   if (!current) return;
-  const want = current.id + (rival ? `+${rival.id}` : '') + `~${getSeed()}`;
+  const want = formatHash({ id: current.id, rival: rival?.id, seed: getSeed() });
   const now = parseHash();
   if (now.id !== current.id || (now.rival || null) !== (rival?.id || null) || now.seed !== getSeed()) {
     location.hash = want;
@@ -952,7 +928,7 @@ const copyBtn = $('copy-link');
 copyBtn.addEventListener('click', async () => {
   const base = location.href.split('#')[0];
   const where = current
-    ? `${current.id}${rival ? `+${rival.id}` : ''}@${player.index}~${getSeed()}`
+    ? formatHash({ id: current.id, rival: rival?.id, step: player.index, seed: getSeed() })
     : '';
   const original = copyBtn.innerHTML;
   const flash = (mark) => {
