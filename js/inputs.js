@@ -19,7 +19,7 @@ export const state = {
   search: { size: 24, target: 7, data: null, presorted: true, typed: false },
   kth:    { size: 24, k: 11, data: null },
   graph:  { size: 9, extra: 0.35, negativeCycle: false, cache: null, key: '' },
-  tree:   { size: 10, sorted: false, values: null, target: null },
+  tree:   { size: 10, sorted: false, values: null, target: null, typed: false },
   segment:{ size: 8, values: null, from: 2, to: 5 },
   string: { text: 'ABACADABRABRACADABRA', pattern: 'ABRA' },
   words:  { list: 'CAT, CAR, CARD, CARE, DOG, DO, DONE', target: 'CARD' },
@@ -1019,6 +1019,7 @@ const builders = {
   tree(box, algo, rerun) {
     const s = state.tree;
     const wantsTarget = algo.id === 'bst-search' || algo.id === 'bst-delete';
+    let typed = null;
 
     const regen = () => {
       // distinct values, so "the" node for a key is unambiguous
@@ -1027,32 +1028,64 @@ const builders = {
       s.values = [...pool];
       if (s.sorted) s.values.sort((a, b) => a - b);
       s.target = s.values[Math.floor(random() * s.values.length)];
+      s.pickedTarget = false;
+      s.typed = false;
+      typed?.clear();
     };
     if (!s.values || s.values.length !== s.size) regen();
 
     const targetField = wantsTarget
-      ? numberBox('target', s.target, (v) => { s.target = v; rerun(); })
+      ? numberBox('target', s.target, (v) => { s.target = v; s.pickedTarget = true; rerun(); })
       : null;
+    const showTarget = () => { if (targetField) targetField.querySelector('input').value = s.target; };
 
-    box.append(
-      slider('values', { min: 3, max: 24, value: s.size }, (v) => { s.size = v; regen(); if (targetField) targetField.querySelector('input').value = s.target; rerun(); }),
-      button(s.sorted ? 'input: sorted' : 'input: shuffled', (b) => {
-        s.sorted = !s.sorted;
-        b.textContent = s.sorted ? 'input: sorted' : 'input: shuffled';
-        b.classList.toggle('on', s.sorted);
-        regen();
-        if (targetField) targetField.querySelector('input').value = s.target;
-        rerun();
-      }, { active: s.sorted }),
-      button('new values', () => { reseed(); regen(); if (targetField) targetField.querySelector('input').value = s.target; rerun(); }),
-    );
-    if (targetField) box.append(targetField);
+    const sizeField = slider('values', { min: 3, max: 24, value: s.size }, (v) => { s.size = v; regen(); showTarget(); rerun(); });
+    const orderLabel = () => (s.sorted ? 'input: sorted' : 'input: shuffled');
+    const orderButton = button(orderLabel(), (b) => {
+      s.sorted = !s.sorted;
+      b.textContent = orderLabel();
+      b.classList.toggle('on', s.sorted);
+      regen();
+      showTarget();
+      rerun();
+    }, { active: s.sorted });
 
-    const hint = el('span', 'field', s.sorted
+    const hintText = () => (s.sorted
       ? 'sorted input is the worst case — compare BST Insert with AVL Insert on it'
       : 'try "input: sorted" and compare BST Insert against AVL Insert');
+    const hint = el('span', 'field', hintText());
     hint.style.opacity = '.7';
-    box.append(hint);
+
+    // Typed keys go in in the order they were typed, which is the whole
+    // point: the shape of a BST is decided by insertion order.
+    typed = typedField(LIMITS.tree, s.typed ? s.values : null, (values) => {
+      s.typed = true;
+      s.values = values;
+      s.size = values.length;
+      s.sorted = values.length > 1 && values.every((v, i) => i === 0 || values[i - 1] < v);
+      orderButton.textContent = orderLabel();
+      orderButton.classList.toggle('on', s.sorted);
+      hint.textContent = hintText();
+      // A target left over from the generated keys would almost never be
+      // in the typed ones, and every search would end "not found". Unless
+      // someone typed a target themselves, follow the last key typed: it is always a leaf,
+      // so the search has the whole way down to go. (The first would be
+      // the root, found in one comparison, and the field fills in order.)
+      if (!s.pickedTarget) {
+        s.target = values[values.length - 1];
+        showTarget();
+      }
+      setSlider(sizeField, values.length);
+      rerun();
+    });
+
+    box.append(
+      sizeField,
+      orderButton,
+      button('new values', () => { reseed(); regen(); showTarget(); rerun(); }),
+    );
+    if (targetField) box.append(targetField);
+    box.append(typed, hint);
 
     return () => ({ values: s.values, target: s.target });
   },
