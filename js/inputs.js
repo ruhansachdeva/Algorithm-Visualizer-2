@@ -1,4 +1,5 @@
 import { random, reseed } from './rng.js';
+import { parseValues, LIMITS } from './custom-input.mjs';
 
 /* ============================================================
    Input controls
@@ -13,7 +14,8 @@ import { random, reseed } from './rng.js';
    ============================================================ */
 
 export const state = {
-  array:  { size: 30, dist: 'random', data: null },
+  // `typed` is true while the data is what someone typed, not generated.
+  array:  { size: 30, dist: 'random', data: null, typed: false },
   search: { size: 24, target: 7, data: null, presorted: true },
   kth:    { size: 24, k: 11, data: null },
   graph:  { size: 9, extra: 0.35, negativeCycle: false, cache: null, key: '' },
@@ -341,6 +343,58 @@ function numberBox(labelText, value, onChange, { min, max } = {}) {
   return f;
 }
 
+/**
+ * A "your own" field: type numbers, and the run follows as you type.
+ *
+ * Anything the parser could not use is explained in a line beside the
+ * field. While what has been typed is not enough to run on, the last
+ * good run stays on screen and the field is marked, rather than the
+ * stage flickering to an error on every keystroke.
+ *
+ * @param {object} rules       a row of LIMITS (custom-input.mjs)
+ * @param {number[]|null} now  the values in use, if they were typed
+ * @param {(values:number[])=>void} onValues  called with each usable list
+ */
+function typedField(rules, now, onValues) {
+  const f = field('your own');
+  f.classList.add('typed-field');
+  const input = el('input', 'typed');
+  input.type = 'text';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.placeholder = 'e.g. 5, 3, 8, 1';
+  input.setAttribute('aria-label', 'Type your own values, separated by commas or spaces');
+  input.value = now ? now.join(', ') : '';
+  const note = el('span', 'typed-note');
+  note.setAttribute('aria-live', 'polite');
+
+  const show = ({ ok, notes }) => {
+    input.classList.toggle('invalid', !ok && input.value.trim() !== '');
+    note.textContent = input.value.trim() ? notes.join(' · ') : '';
+  };
+
+  input.addEventListener('input', () => {
+    const parsed = parseValues(input.value, rules);
+    show(parsed);
+    if (parsed.ok) onValues(parsed.values);
+  });
+
+  // Something typed earlier, or arriving in a link, may already need a note.
+  if (now) show(parseValues(input.value, rules));
+
+  f.append(input, note);
+  /** Empty the field, for when a generator takes over again. */
+  f.clear = () => { input.value = ''; show({ ok: true, notes: [] }); };
+  return f;
+}
+
+/** Move a slider built by slider() without firing its handler. */
+function setSlider(f, value) {
+  const input = f.querySelector('input');
+  input.value = value;
+  f.querySelector('.val').textContent = String(value);
+}
+
 export const ui = { el, field, slider, button, selectBox, numberBox };
 
 /* ───────────────────── per-type controls ───────────────── */
@@ -362,18 +416,33 @@ const builders = {
     const s = state.array;
     if (!s.data || s.data.length !== s.size) s.data = generateArray(s.size, s.dist);
 
+    // Every generator control hands the data back to the generator.
+    const generated = () => { s.typed = false; typed.clear(); };
+
+    const sizeField = slider('items', { min: 4, max: algo.id === 'bogo' ? 9 : 120, value: Math.min(s.size, algo.id === 'bogo' ? 9 : 120) }, (v) => {
+      generated();
+      s.size = v;
+      s.data = generateArray(v, s.dist);
+      rerun();
+    });
+    const typed = typedField(LIMITS.array, s.typed ? s.data : null, (values) => {
+      s.typed = true;
+      s.data = values;
+      s.size = values.length;
+      setSlider(sizeField, values.length);
+      rerun();
+    });
+
     box.append(
-      slider('items', { min: 4, max: algo.id === 'bogo' ? 9 : 120, value: Math.min(s.size, algo.id === 'bogo' ? 9 : 120) }, (v) => {
-        s.size = v;
-        s.data = generateArray(v, s.dist);
-        rerun();
-      }),
+      sizeField,
       selectBox('shape', DISTRIBUTIONS, s.dist, (v) => {
+        generated();
         s.dist = v;
         s.data = generateArray(s.size, v);
         rerun();
       }),
-      button('new array', () => { reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
+      button('new array', () => { generated(); reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
+      typed,
     );
 
     if (algo.id === 'bogo' && s.size > 9) {
