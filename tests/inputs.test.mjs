@@ -205,6 +205,14 @@ export async function run() {
       check(box.querySelector('select').value === 'unsorted', 'the list-order dropdown did not follow the typed order');
       type(box, '10 30 40');
       check(read().presorted === true, 'a sorted typed list was treated as unsorted');
+      // Review on #25: the target used to stay whatever the generator left.
+      check(read().target === 40, `the search target should follow the last value typed, got ${read().target}`);
+      const target = find(box, (n) => n.tagName === 'INPUT' && n.type === 'number');
+      check(Number(target.value) === 40, 'the target box does not show the target being searched for');
+      target.value = 77;
+      target.fire('change');
+      type(box, '10 30 40 50');
+      check(read().target === 77, 'typing more values overrode a target someone chose');
     }
     {
       const search = ALL.find((a) => a.id === 'bst-search');

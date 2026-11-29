@@ -16,7 +16,7 @@ import { parseValues, encodeValues, decodeValues, LIMITS, BOGO_MOST } from './cu
 export const state = {
   // `typed` is true while the data is what someone typed, not generated.
   array:  { size: 30, dist: 'random', data: null, typed: false },
-  search: { size: 24, target: 7, data: null, presorted: true, typed: false },
+  search: { size: 24, target: 7, data: null, presorted: true, typed: false, pickedTarget: false },
   kth:    { size: 24, k: 11, data: null },
   graph:  { size: 9, extra: 0.35, negativeCycle: false, cache: null, key: '' },
   tree:   { size: 10, sorted: false, values: null, target: null, typed: false },
@@ -413,6 +413,10 @@ const adoptTyped = {
     const s = state.search;
     // The typed order decides "list order", not the other way round.
     Object.assign(s, { typed: true, data: values, size: values.length, presorted: ascending(values) });
+    // As for trees below: a leftover target is almost never in a typed
+    // list. The last value typed is the worst case for Linear Search on
+    // an unsorted list, which is the one worth watching.
+    if (!s.pickedTarget) s.target = values[values.length - 1];
   },
   tree(values) {
     const s = state.tree;
@@ -546,13 +550,16 @@ const builders = {
       s.data = [...pool];
       if (s.presorted) s.data.sort((a, b) => a - b);
       s.typed = false;
+      // A target chosen for the old list says nothing about the new one.
+      s.pickedTarget = false;
       typed?.clear();
     };
     let typed = null;
     if (!s.data || s.data.length !== s.size || (s.presorted && !ascending(s.data))) regen();
 
-    const targetField = numberBox('target', s.target, (v) => { s.target = v; rerun(); });
+    const targetField = numberBox('target', s.target, (v) => { s.target = v; s.pickedTarget = true; rerun(); });
     if (s.target === null || s.target === undefined) s.target = s.data[Math.floor(random() * s.data.length)];
+    const showTarget = () => { targetField.querySelector('input').value = s.target; };
 
     const sizeField = slider('items', { min: 4, max: 90, value: s.size }, (v) => { s.size = v; regen(); rerun(); });
     // A dropdown rather than a toggle button: "list: sorted" read as a
@@ -578,6 +585,7 @@ const builders = {
     // sorting it, which is the lesson that setting exists to teach.
     typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
       adoptTyped.search(values);
+      showTarget();
       orderField.querySelector('select').value = s.presorted ? 'sorted' : 'unsorted';
       hint.textContent = hintText();
       sizeField.setValue(values.length);
@@ -588,16 +596,19 @@ const builders = {
       sizeField,
       targetField,
       orderField,
+      // Either button is a choice, so typing more values keeps it.
       button('pick one that exists', () => {
         s.target = s.data[Math.floor(random() * s.data.length)];
-        targetField.querySelector('input').value = s.target;
+        s.pickedTarget = true;
+        showTarget();
         rerun();
       }),
       button('pick a missing one', () => {
         let t = 0;
         do { t = 1 + Math.floor(random() * 99); } while (s.data.includes(t));
         s.target = t;
-        targetField.querySelector('input').value = t;
+        s.pickedTarget = true;
+        showTarget();
         rerun();
       }),
       button('new list', () => { reseed(); regen(); rerun(); }),
