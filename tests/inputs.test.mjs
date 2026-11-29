@@ -179,13 +179,21 @@ export async function run() {
       const read = buildInputs(bogo, box, () => {});
       type(box, '9 8 7 6 5 4 3 2 1 0 11 12');
       check(read().array.length === 9, `Bogo Sort took ${read().array.length} typed values, not 9`);
-      // Arriving at Bogo Sort with more already typed trims rather than replaces.
+      // Arriving at Bogo Sort with more already typed: it runs on the first
+      // nine, says so, and leaves the rest for every other sort (review
+      // on #25: the arrow keys walk through Bogo Sort, and this used to
+      // cut every sort down to nine on the way past).
       const quick = ALL.find((a) => a.id === 'quick');
-      applyTypedValues(quick, '1,2,3,4,5,6,7,8,9,10,11,12');
+      const twelve = '1,2,3,4,5,6,7,8,9,10,11,12';
+      applyTypedValues(quick, twelve);
       const trimmedBox = document.createElement('div');
       const got = buildInputs(bogo, trimmedBox, () => {})().array;
       check(JSON.stringify(got) === '[1,2,3,4,5,6,7,8,9]', `typed values reaching Bogo Sort became ${JSON.stringify(got)}`);
       check(byClass(trimmedBox, 'typed-note').textContent.includes('first 9'), 'trimming for Bogo Sort was not explained');
+      check(typedValues(bogo) === '1,2,3,4,5,6,7,8,9', `a Bogo Sort link would carry ${typedValues(bogo)}`);
+      const back = buildInputs(quick, document.createElement('div'), () => {})().array;
+      check(back.length === 12, `passing through Bogo Sort left Quick Sort with ${back.length} of 12 typed values`);
+      check(typedValues(quick) === twelve, 'passing through Bogo Sort changed the link for the other sorts');
     }
     {
       const binary = ALL.find((a) => a.id === 'binary');

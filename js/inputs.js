@@ -437,9 +437,12 @@ function typedRules(algo) {
 
 /** The values in use, ready for the URL, if they were typed; otherwise null. */
 export function typedValues(algo) {
+  const rules = typedRules(algo);
   const s = state[algo.input];
-  if (!typedRules(algo) || !s?.typed) return null;
-  return encodeValues(algo.input === 'tree' ? s.values : s.data);
+  if (!rules || !s?.typed) return null;
+  // Trimmed to what this algorithm actually runs on, so a Bogo Sort link
+  // says nine values and not the thirty the other sorts are using.
+  return encodeValues((algo.input === 'tree' ? s.values : s.data).slice(0, rules.most));
 }
 
 /**
@@ -487,21 +490,18 @@ const builders = {
     const s = state.array;
     if (!s.data || s.data.length !== s.size) s.data = generateArray(s.size, s.dist);
 
-    // Bogo Sort's ceiling, from typedRules. Typed values are trimmed
-    // rather than replaced: someone chose them.
+    // Bogo Sort's ceiling, from typedRules. A generated array is simply
+    // made smaller, as it always was. Typed values are left alone in the
+    // shared state and only Bogo Sort is handed the first nine: the
+    // arrow keys walk straight through it, and passing by should not
+    // cost every other sort the rest of a list someone typed.
     const bogo = algo.id === 'bogo';
     const { most } = typedRules(algo);
-    let trimmed = 0;
-    if (bogo && s.size > BOGO_MOST) {
-      if (s.typed) {
-        trimmed = s.data.length - BOGO_MOST;
-        s.data = s.data.slice(0, BOGO_MOST);
-        s.size = BOGO_MOST;
-      } else {
-        s.size = 8;
-        s.data = generateArray(8, s.dist);
-      }
+    if (bogo && s.size > BOGO_MOST && !s.typed) {
+      s.size = 8;
+      s.data = generateArray(8, s.dist);
     }
+    const unused = bogo && s.typed ? Math.max(0, s.data.length - BOGO_MOST) : 0;
 
     // Every generator control hands the data back to the generator.
     const generated = () => { s.typed = false; typed.clear(); };
@@ -529,9 +529,9 @@ const builders = {
       button('new array', () => { generated(); reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
       typed,
     );
-    if (trimmed) typed.say(`Bogo Sort keeps the first ${BOGO_MOST}; at 10 or more it averages tens of millions of shuffles`);
+    if (unused) typed.say(`Bogo Sort uses the first ${BOGO_MOST}; at 10 or more it averages tens of millions of shuffles`);
 
-    return () => ({ array: s.data });
+    return () => ({ array: bogo ? s.data.slice(0, BOGO_MOST) : s.data });
   },
 
   /* ── a list and a target, for searching ── */
