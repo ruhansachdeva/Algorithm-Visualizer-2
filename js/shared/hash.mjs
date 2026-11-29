@@ -7,6 +7,7 @@
        #quick@120              ...paused at step 120
        #grid-bfs+grid-astar    a race
        #quick@120~k3f          ...on the input seed k3f made
+       #quick@120~k3f=5,3,8,1  ...on values someone typed
 
    Kept apart from the page so the tests can check every form,
    including the old ones people have already shared.
@@ -14,15 +15,23 @@
 
 /**
  * @param {string} raw  the hash, with or without its leading '#'
- * @returns {{ id: string, rival: string|null, step: number|null, seed: string|null }}
+ * @returns {{ id: string, rival: string|null, step: number|null, seed: string|null, values: string|null }}
+ *          `values` is left as written; custom-input.mjs decodes it, since
+ *          only it knows what a usable value is.
  */
 export function parseHash(raw) {
-  const text = String(raw ?? '').replace(/^#/, '');
-  if (!text) return { id: '', rival: null, step: null, seed: null };
+  const full = String(raw ?? '').replace(/^#/, '');
+  if (!full) return { id: '', rival: null, step: null, seed: null, values: null };
 
-  // Peel the parts off in the order they can be separated: the seed is
-  // last, so it has to come off FIRST. Otherwise '#bubble@40~zz9' reads
-  // its step as "40~zz9", which is not a number, and the seed vanishes.
+  // Peel the parts off from the end, in the order they can be separated.
+  // Typed values come last of all, so they come off first. Then the seed,
+  // which has to come off before the step, otherwise '#bubble@40~zz9'
+  // reads its step as "40~zz9", which is not a number, and the seed
+  // vanishes.
+  const equals = full.indexOf('=');
+  const text = equals === -1 ? full : full.slice(0, equals);
+  const values = equals === -1 ? null : full.slice(equals + 1) || null;
+
   const tilde = text.indexOf('~');
   const withoutSeed = tilde === -1 ? text : text.slice(0, tilde);
   const seed = tilde === -1 ? null : text.slice(tilde + 1);
@@ -37,6 +46,7 @@ export function parseHash(raw) {
     rival: plus === -1 ? null : names.slice(plus + 1),
     step: Number.isFinite(step) ? step : null,
     seed,
+    values,
   };
 }
 
@@ -44,9 +54,10 @@ export function parseHash(raw) {
  * The reverse of parseHash, without the '#'. Leave `step` out for the
  * hash the page keeps in sync, which should not change on every frame.
  */
-export function formatHash({ id, rival = null, step = null, seed = null }) {
+export function formatHash({ id, rival = null, step = null, seed = null, values = null }) {
   return id
     + (rival ? `+${rival}` : '')
     + (step !== null && step !== undefined ? `@${step}` : '')
-    + (seed ? `~${seed}` : '');
+    + (seed ? `~${seed}` : '')
+    + (values ? `=${values}` : '');
 }
