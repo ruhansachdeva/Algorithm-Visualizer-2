@@ -117,6 +117,8 @@ let lastHeard = 0;
 
 /** How far apart a race's two sides sit, from -1 (left) to 1 (right). */
 const RACE_PAN = 0.6;
+/** Seconds between the notes of the finishing sweep. */
+const SWEEP_GAP = 0.028;
 let lastIndex = -1;
 
 /**
@@ -140,7 +142,7 @@ function hear(frame, i) {
       [frame.b, frame.doneB, before?.doneB, RACE_PAN],
     ];
     for (const [f, done, wasDone, pan] of sides) {
-      if (forward && done && !wasDone) sound.run(sweepFor(f), { pan });
+      if (forward && done && !wasDone) sound.run(sweepFor(f), { pan, gap: SWEEP_GAP });
     }
     if (!due()) return;
     const duration = toneLength();
@@ -154,7 +156,14 @@ function hear(frame, i) {
   // into one rising sweep. Scrubbing backwards onto it does not.
   if (forward && i === player.frames.length - 1) {
     const sweep = sweepFor(frame);
-    if (sweep.length) { sound.run(sweep); return; }
+    if (sweep.length) {
+      sound.run(sweep, { gap: SWEEP_GAP });
+      // Hold ordinary tones until the sweep has played out. With loop
+      // on, the restart's first steps arrive in the same refresh and
+      // would otherwise land on top of it.
+      lastHeard = performance.now() + sweep.length * SWEEP_GAP * 1000;
+      return;
+    }
   }
   if (!due()) return;
   sound.play(tonesFor(frame), { duration: toneLength() });
