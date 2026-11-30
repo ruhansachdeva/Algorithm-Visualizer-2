@@ -21,6 +21,7 @@ export class Sound {
     this.ctx = null;
     this.master = null;
     this.enabled = false;
+    this.panners = new Map();   // pan position -> its one StereoPannerNode
   }
 
   /** False in a browser with no Web Audio, where the button should say so. */
@@ -42,12 +43,21 @@ export class Sound {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
 
-  /** The output for one side: centred, or panned for a race. */
+  /**
+   * The output for one side: centred, or panned for a race. One panner
+   * per position, made once and kept: a race plays hundreds of tones a
+   * minute, and a new panner for each would be hundreds of nodes left
+   * hanging off the master for the garbage collector to find.
+   */
   _out(pan) {
     if (!pan || !this.ctx.createStereoPanner) return this.master;
-    const p = this.ctx.createStereoPanner();
-    p.pan.value = pan;
-    p.connect(this.master);
+    let p = this.panners.get(pan);
+    if (!p) {
+      p = this.ctx.createStereoPanner();
+      p.pan.value = pan;
+      p.connect(this.master);
+      this.panners.set(pan, p);
+    }
     return p;
   }
 
