@@ -11,6 +11,9 @@
      - "Trace it by hand": give an exact input and ask how much work it
        takes, with the answer from the run's own counters.
 
+   A third, "guess the algorithm", plays a whole run with the name
+   hidden; it lives in guess.mjs, with what gives each algorithm away.
+
    The other three formats — which algorithm would you use, spot the
    complexity, find the bug — need a human to write them, and live in
    bank.mjs.
@@ -25,6 +28,7 @@
 import { ALL, findAlgo } from '../registry.js';
 import { record } from '../engine/player.js';
 import { setSeed, random, seedFrom } from '../rng.js';
+import { guessAlgorithm } from './guess.mjs';
 
 const shuffle = (xs) => {
   const a = [...xs];
@@ -225,7 +229,10 @@ function traceCount(seedKey) {
    The generators, and a seeded batch of questions from them.
    ──────────────────────────────────────────────────────────── */
 
-const GENERATORS = [predictSwap, predictProbe, traceCount];
+const GENERATORS = [predictSwap, predictProbe, traceCount, guessAlgorithm];
+
+/** The kinds these produce, so the page knows when it needs a batch. */
+export const GENERATED_KINDS = ['predict', 'trace', 'guess'];
 
 /**
  * A batch of generated questions.

@@ -585,6 +585,7 @@ export function withShuffledOptions(q) {
 export const KINDS = {
   predict:    { label: 'Predict the next step', blurb: 'A real run, paused. What happens next?' },
   trace:      { label: 'Trace it by hand',      blurb: 'An exact input. How much work does it take?' },
+  guess:      { label: 'Guess the algorithm',   blurb: 'A real run with the name hidden. Which one is it?' },
   choose:     { label: 'Which would you use?',  blurb: 'A situation, and four defensible-looking answers.' },
   complexity: { label: 'Spot the complexity',   blurb: 'A snippet. What does it cost?' },
   bug:        { label: 'Find the bug',          blurb: 'A broken implementation. What input breaks it?' },

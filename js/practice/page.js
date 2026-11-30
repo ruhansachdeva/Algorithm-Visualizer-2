@@ -4,12 +4,12 @@
    The missing half of IDEAS.md: the app explained algorithms well and
    never once checked whether any of it landed.
 
-   Five formats, from two sources. "Predict the next step" and "trace it
-   by hand" are generated from real runs, so there is an endless supply
-   and the answer is read off an actual execution rather than typed in by
-   someone who might be wrong. The other three — which algorithm would
-   you use, spot the complexity, find the bug — are written, because the
-   question *is* the judgement.
+   Six formats, from two sources. "Predict the next step", "trace it
+   by hand" and "guess the algorithm" are generated from real runs, so
+   there is an endless supply and the answer is read off an actual
+   execution rather than typed in by someone who might be wrong. The
+   other three (which algorithm would you use, spot the complexity, find
+   the bug) are written, because the question *is* the judgement.
 
    Two deliberate choices about how it behaves:
 
@@ -25,7 +25,7 @@
 import { findAlgo, VIEWS } from '../registry.js';
 import { initTheme, wireTheme, navElement, lastAlgo, requireMarkup } from '../shared/chrome.js';
 import { BANK, KINDS, withShuffledOptions } from './bank.mjs';
-import { generate } from './generate.mjs';
+import { generate, GENERATED_KINDS } from './generate.mjs';
 import * as progress from './progress.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -43,7 +43,7 @@ const dom = {
   barFill: $('score-bar-fill'), barLabel: $('score-bar-label'),
   card: $('card'), kindChip: $('kind-chip'), topic: $('card-topic'),
   prompt: $('q-prompt'), note: $('q-note'), code: $('q-code'),
-  visual: $('q-visual'), canvas: $('q-canvas'), hint: $('q-hint'),
+  visual: $('q-visual'), canvas: $('q-canvas'), hint: $('q-hint'), clipToggle: $('clip-toggle'),
   options: $('options'),
   feedback: $('feedback'), badge: $('feedback-badge'), extra: $('feedback-extra'),
   feedbackText: $('feedback-text'), links: $('feedback-links'),
@@ -88,7 +88,7 @@ let answered = false;
  */
 function refill() {
   const written = BANK.filter((q) => enabled.has(q.kind));
-  const wantsGenerated = enabled.has('predict') || enabled.has('trace');
+  const wantsGenerated = GENERATED_KINDS.some((k) => enabled.has(k));
   const made = wantsGenerated
     ? generate(14, String(Date.now())).filter((q) => enabled.has(q.kind))
     : [];
@@ -107,6 +107,7 @@ function nextQuestion() {
 }
 
 function showEmpty() {
+  stopClip();
   currentQuestion = null;
   dom.kindChip.textContent = 'nothing selected';
   dom.topic.textContent = '';
@@ -140,9 +141,12 @@ function render(q) {
     dom.code.hidden = true;
   }
 
-  dom.visual.hidden = !q.frame;
+  stopClip();
+  dom.visual.hidden = !q.frame && !q.clip;
+  dom.visual.classList.toggle('is-clip', !!q.clip);
   dom.hint.textContent = q.hint ?? '';
-  if (q.frame) requestAnimationFrame(() => drawVisual(q));
+  if (q.clip) requestAnimationFrame(() => playClip(q));
+  else if (q.frame) requestAnimationFrame(() => drawVisual(q));
 
   /* ── options ── */
   dom.options.replaceChildren();
@@ -184,15 +188,80 @@ function render(q) {
  * A redrawn approximation would be a different question.
  */
 function drawVisual(q) {
-  if (!q?.frame) return;
+  const frame = q?.clip ? q.clip[clipAt] : q?.frame;
+  if (!frame) return;
   const draw = VIEWS[q.view];
   if (!draw) return;
   try {
-    draw(dom.canvas, q.frame, q.viewAlgo);
+    draw(dom.canvas, frame, q.viewAlgo);
   } catch {
     dom.visual.hidden = true;
   }
 }
+
+/* ── clips, for "guess the algorithm" ──
+   The whole run, sampled down, playing on a loop with a pause on the
+   finished picture so the result can be taken in before it restarts.
+   One timer at a time, and it stops itself the moment the question on
+   screen is a different one.
+
+   It can be paused, with the button under it or with p. Moving content
+   that starts on its own and runs for more than a few seconds needs a
+   way to stop it, and a paused frame is also the easiest place to check
+   a tell, such as a pivot dropping into place. */
+const CLIP_FPS = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 8 : 24;
+const CLIP_HOLD = 1600;
+let clipTimer = null;
+let clipAt = 0;
+let clipPaused = false;
+
+function stopClip() {
+  clearTimeout(clipTimer);
+  clipTimer = null;
+  clipAt = 0;
+  clipPaused = false;
+  showClipState();
+}
+
+function playClip(q) {
+  stopClip();
+  runClip(q);
+}
+
+/** Draw the current clip frame and schedule the next, unless paused. */
+function runClip(q) {
+  clearTimeout(clipTimer);
+  const tick = () => {
+    if (currentQuestion !== q || clipPaused) return;
+    drawVisual(q);
+    const last = clipAt >= q.clip.length - 1;
+    clipTimer = setTimeout(() => {
+      clipAt = last ? 0 : clipAt + 1;
+      tick();
+    }, last ? CLIP_HOLD : 1000 / CLIP_FPS);
+  };
+  tick();
+}
+
+function toggleClip() {
+  const q = currentQuestion;
+  if (!q?.clip) return;
+  clipPaused = !clipPaused;
+  if (clipPaused) clearTimeout(clipTimer);
+  else runClip(q);
+  showClipState();
+}
+
+/** The button's label, and where the clip stopped while it is paused. */
+function showClipState() {
+  const q = currentQuestion;
+  dom.clipToggle.hidden = !q?.clip;
+  dom.clipToggle.textContent = clipPaused ? '▶ play' : '❙❙ pause';
+  dom.clipToggle.setAttribute('aria-pressed', String(clipPaused));
+  if (q?.clip) dom.hint.textContent = clipPaused ? `paused at frame ${clipAt + 1} of ${q.clip.length}` : '';
+}
+
+dom.clipToggle.addEventListener('click', toggleClip);
 
 function answer(q, index) {
   if (answered) return;
@@ -341,7 +410,7 @@ function renderTopics() {
   const revisit = progress.needsRevisit().length;
   dom.revisitNote.textContent = revisit
     ? `${revisit} question${revisit === 1 ? '' : 's'} to come back to — they are queued first.`
-    : 'Nothing outstanding. Questions you get wrong are queued up again here.';
+    : 'Nothing outstanding. Written questions you get wrong are queued up again here; generated ones are new every time.';
 }
 
 /* ───────────────────── controls ───────────────────── */
@@ -368,6 +437,10 @@ dom.resetBtn.addEventListener('click', () => {
 // questions with the mouse is more tiring than it needs to be.
 window.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea')) return;
+  if (e.key === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey && currentQuestion?.clip) {
+    toggleClip();
+    return;
+  }
   if (!answered && /^[1-4]$/.test(e.key)) {
     const btn = dom.options.children[Number(e.key) - 1];
     if (btn) { btn.click(); e.preventDefault(); }

@@ -108,6 +108,11 @@
 .kind-chip[data-kind="choose"]     { border-color: var(--c-sorted);  color: var(--c-sorted); }
 .kind-chip[data-kind="complexity"] { border-color: var(--c-pivot);   color: var(--c-pivot); }
 .kind-chip[data-kind="bug"]        { border-color: var(--c-swap);    color: var(--c-swap); }
+/* Teal, the one colour the other five kinds do not use. The theme has
+   no variable for it, so it gets a darker shade on light backgrounds,
+   where the bright one is too faint to read as text. */
+.kind-chip[data-kind="guess"]      { --c-guess: #2dd4bf; border-color: var(--c-guess); color: var(--c-guess); }
+[data-theme="light"] .kind-chip[data-kind="guess"] { --c-guess: #0d8f80; }
 
 .card-topic {
   font-size: 11px;
@@ -154,6 +159,21 @@
   background: var(--bg-sunken);
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+/* A clip needs more room than one frame: a whole board, or 20 bars
+   moving, has to be readable while it plays. */
+.q-visual.is-clip canvas { height: 230px; }
+.q-visual { position: relative; }
+/* Pause sits in the corner under the clip. No display rule here: the
+   page hides it with [hidden], which a display rule would override. */
+.clip-toggle {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 9px;
 }
 
 .q-hint {
@@ -446,6 +466,7 @@
   .option.is-right::after,
   .option.is-wrong.is-chosen::after { display: none; }
   .q-visual canvas { height: 140px; }
+  .q-visual.is-clip canvas { height: 190px; }
   /* More characters per line before the snippet needs scrolling. */
   .q-code { font-size: 11.5px; padding: 11px 12px; }
 }

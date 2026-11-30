@@ -108,6 +108,111 @@ export async function run() {
       }
     }
 
+    /* ── guess the algorithm (#29) ── */
+    // The answer is supposed to be whichever algorithm made the clip. That
+    // is re-derived here the hard way: rebuild the input from the clip's
+    // own first frame, run the named algorithm through the registry, sample
+    // it with an independent copy of the sampling rule, and require the
+    // clip to match frame for frame.
+    const guess = await import('./../js/practice/guess.mjs');
+    const { setSeed, seedFrom } = await load('rng.js');
+    const { CELL } = await load('views/grid-view.js');
+
+    check(made.some((q) => q.kind === 'guess'), 'generate() made no guess questions');
+    check(!!KINDS.guess, 'the page cannot label guess questions');
+
+    /* every algorithm in a pool exists, and its tell is a real sentence */
+    for (const [family, pool] of Object.entries(guess.POOLS)) {
+      for (const [id, tell] of Object.entries(pool.tells)) {
+        const algo = findAlgo(id);
+        check(!!algo, `the ${family} pool names unknown algorithm "${id}"`);
+        if (!algo) continue;
+        check(algo.view === (family === 'sorting' ? 'array' : 'grid'), `${id} is drawn as ${algo.view}, not what its family shows`);
+        check(/^[A-Z].{40,}\.$/.test(tell), `the tell for ${id} is not a full sentence: "${tell}"`);
+        check(!tell.toLowerCase().includes(algo.name.toLowerCase()), `the tell for ${id} names it, which gives the answer away`);
+      }
+    }
+
+    /* the look-alike check itself */
+    {
+      const empty = guess.board();
+      const run = (id, input) => record(findAlgo(id).run(structuredClone(input)), 20000);
+      const astar = run('grid-astar', empty);
+      check(!guess.looksDifferent(astar, run('grid-greedy', empty)),
+        'on an empty board A* and greedy best-first trace the same cells, and should count as alike');
+      check(!guess.looksDifferent(astar, astar), 'a run should look like itself');
+      const arr = [33, 7, 21, 50, 1, 14, 42, 28, 3, 60, 17, 9, 44];
+      check(guess.looksDifferent(run('bubble', { array: arr }), run('quick', { array: arr })),
+        'Bubble Sort and Quick Sort should count as different');
+    }
+
+    /** The input a clip was made from, read back off its first frame. */
+    const inputFromClip = (q) => {
+      const first = q.clip[0];
+      if (first.array) return { array: [...first.array] };
+      const input = guess.board();
+      if (q.category === 'mazes') return input;
+      input.walls = new Set();
+      first.cells.forEach((c, i) => {
+        if (c === CELL.WALL) input.walls.add(i);
+        if (c === CELL.START) input.start = i;
+        if (c === CELL.GOAL) input.goal = i;
+      });
+      return input;
+    };
+    /** Sampling, written again here rather than trusted. */
+    const thin = (frames, most) => (frames.length <= most ? frames
+      : Array.from({ length: most }, (_, k) => frames[Math.round((k * (frames.length - 1)) / (most - 1))]));
+    const runFor = (id, q, input) => {
+      setSeed(seedFrom(q.replay));
+      return record(findAlgo(id).run(structuredClone(input)), 20000);
+    };
+    const nameOf = (id) => findAlgo(id).name.replace(/^Maze:\s*/, '');
+
+    const families = new Set();
+    for (let i = 0; i < 45; i++) {
+      const q = guess.guessAlgorithm(`suite:${i}`);
+      if (!q) continue;
+      families.add(q.category);
+
+      equal(q.options.filter((o) => o.correct).length, 1, `guess ${q.id}: correct options`);
+      check(q.options.length >= 3, `guess ${q.id} has only ${q.options.length} options`);
+      check(new Set(q.options.map((o) => o.text)).size === q.options.length, `guess ${q.id} repeats an option`);
+      check(q.options.find((o) => o.correct).text === nameOf(q.algo), `guess ${q.id}: the marked answer is not ${q.algo}`);
+      for (const o of q.options.filter((x) => !x.correct)) {
+        check(!!o.why?.trim(), `guess ${q.id}: wrong option "${o.text}" does not say what it would have looked like`);
+      }
+
+      // nothing shown names the answer
+      const shown = [q.prompt, q.note, q.hint ?? ''].join(' ').toLowerCase();
+      for (const o of q.options) {
+        check(!shown.includes(o.text.toLowerCase()), `guess ${q.id}: the question text names "${o.text}"`);
+      }
+      check(q.clip.every((f) => f.note === undefined && f.stats === undefined),
+        `guess ${q.id}: clip frames still carry notes, which can name the answer`);
+
+      // the clip really is the named algorithm's run
+      const input = inputFromClip(q);
+      const answerRun = runFor(q.algo, q, input);
+      const replayed = thin(answerRun, guess.CLIP_FRAMES);
+      const matches = replayed.length === q.clip.length &&
+        replayed.every((f, k) => guess.frameKey(f) === guess.frameKey(q.clip[k]));
+      check(matches, `guess ${q.id}: re-running ${q.algo} on the clip's own input does not reproduce the clip`);
+
+      // and every wrong option would have looked different
+      for (const o of q.options.filter((x) => !x.correct)) {
+        const id = Object.keys(guess.POOLS).flatMap((f) => Object.keys(guess.POOLS[f].tells))
+          .find((x) => nameOf(x) === o.text);
+        check(!!id, `guess ${q.id}: option "${o.text}" is not in any pool`);
+        if (!id) continue;
+        check(guess.looksDifferent(answerRun, runFor(id, q, input)),
+          `guess ${q.id}: ${o.text} would look like ${q.algo} on this input, so the question is unfair`);
+      }
+    }
+    for (const family of ['sorting', 'pathfinding', 'mazes']) {
+      check(families.has(family), `45 guess questions never asked about ${family}`);
+    }
+
     /* ── progress ── */
     const progress = await import('./../js/practice/progress.mjs');
     progress.reset();
@@ -136,6 +241,14 @@ export async function run() {
     progress.record({ id: 'q2', kind: 'choose', algo: 'quick', right: true });
     equal(progress.needsRevisit().length, 0, 'a corrected question should leave the revisit list');
     equal(progress.stats().streak, 2, 'two right in a row');
+
+    // A generated question answered wrongly can never come back, since
+    // its id is never made again, so it must not be promised as a revisit
+    // (review on #30). It still counts as answered and as wrong.
+    progress.record({ id: 'gen:guess:quick:batch:3', kind: 'guess', algo: 'quick', right: false });
+    equal(progress.needsRevisit().length, 0, 'a wrong generated answer was promised as a revisit');
+    equal(progress.stats().answered, 5, 'a generated answer should still count as answered');
+    equal(progress.byKind().guess?.wrong, 1, 'a wrong generated answer should still count against its kind');
 
     /* ── ordering: unseen first, then wrong, then settled ── */
     const qs = [{ id: 'q1' }, { id: 'q2' }, { id: 'fresh' }];
