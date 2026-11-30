@@ -708,10 +708,15 @@ const tarjan = {
 const kosaraju = {
   ...base,
   id: 'graph-kosaraju',
+  // One entry per thing drawn, worded to cover both passes. In pass 2 a
+  // node on the search path already has its component colour, and the
+  // view rings it instead of turning it red.
   legend: [
-    ['--c-swap',    'on the current search path'],
-    ['--c-visited', 'pass 1: finished (the label is its place in the finishing order)'],
-    ['--c-compare', 'edge being followed'],
+    ['--c-swap',    'on the search path (ringed once it has a component)'],
+    ['--c-visited', 'finished in pass 1, numbered in order'],
+    ['--c-compare', 'edge being looked at'],
+    ['--c-path',    'edge the search went down'],
+    ['--c-swap',    'faded: edge to a node already reached or claimed'],
     ['#4da3ff',     'each colour is one component'],
   ],
   name: "Kosaraju's SCC",
