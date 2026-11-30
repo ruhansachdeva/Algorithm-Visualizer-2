@@ -517,6 +517,7 @@ function select(id) {
   renderCost(algo.cost);
   renderPseudocode(algo.pseudocode);
 
+  describeSound(algo);
   fillRacePicker(algo);
   if (pendingRival) {
     const r = findAlgo(pendingRival);
@@ -851,6 +852,25 @@ function setSound(on) {
   try { localStorage.setItem('av2:sound', on ? '1' : ''); } catch {}
 }
 soundBtn.addEventListener('click', () => setSound(!sound.enabled));
+
+/**
+ * Sound covers the bar chart so far. Elsewhere the button stays usable,
+ * since the choice is a preference that carries back to the bar chart,
+ * but it fades and says why, rather than leaving a switched-on button
+ * that does nothing looking broken.
+ */
+function describeSound(algo) {
+  if (!sound.supported) {
+    soundBtn.disabled = true;
+    soundBtn.title = 'This browser cannot play sound';
+    return;
+  }
+  const heard = algo.view === 'array';
+  soundBtn.classList.toggle('unavailable', !heard);
+  soundBtn.title = heard
+    ? 'Sound: hear each step (s)'
+    : 'Sound is for sorting and searching so far; this one plays in silence (s)';
+}
 
 try {
   if (localStorage.getItem('av2:sound')) {

@@ -591,6 +591,9 @@ body.racing .race-picker select { color: var(--text); font-weight: 600; }
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--text);
 }
+/* Sound on a view that has none yet: still a working switch, but faded
+   so it does not promise anything. The title says why. */
+.ctrl.unavailable { opacity: .45; }
 
 .ctrl.play {
   background: var(--accent);
