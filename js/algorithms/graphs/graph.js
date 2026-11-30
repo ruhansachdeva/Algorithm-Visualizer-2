@@ -1118,4 +1118,4 @@ const bridges = {
   },
 };
 
-export const GRAPHS = [bfs, dfs, dijkstra, bellmanFord, floydWarshall, topo, unionFind, kruskal, prim, cycleDetect, bipartite, bridges, tarjan, ...MAXFLOW];
+export const GRAPHS = [bfs, dfs, dijkstra, bellmanFord, floydWarshall, topo, unionFind, kruskal, prim, cycleDetect, bipartite, bridges, tarjan, kosaraju, ...MAXFLOW];

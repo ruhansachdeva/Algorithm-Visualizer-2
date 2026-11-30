@@ -93,6 +93,8 @@ export const WHY = {
 
   'graph-tarjan': 'Strongly connected components in one depth-first pass, O(V + E), where the obvious approach needs two passes over two graphs. The trick is the low-link number: the earliest node reachable from a subtree. A node whose low-link equals its own index is the root of a component, and everything above it on the stack belongs to that component.',
 
+  'graph-kosaraju': 'Two depth-first searches, each touching every node and every edge once, so O(V + E), plus O(E) to build the flipped graph. The first pass costs nothing extra to remember the finishing order: a node is added to a list as it finishes. The second pass never re-enters a claimed node, so across all its searches it too touches each node and edge once. Twice the work of Tarjan\'s single pass, in the same order.',
+
   'graph-max-flow': 'Find any path with spare capacity, push as much as it will take, repeat. Each search is O(E), and the bound on the number of searches is what the variants argue about: BFS always picking the shortest augmenting path — Edmonds-Karp, used here — gives O(V·E²). The idea that makes it correct is the residual edge, which lets flow be pushed back and a bad earlier choice undone.',
 
   /* ───────────────────────── trees ──────────────────────────── */
