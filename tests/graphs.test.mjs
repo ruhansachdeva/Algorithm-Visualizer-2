@@ -87,6 +87,37 @@ export async function run() {
       return JSON.stringify([...m.values()].map((x) => x.sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]));
     };
     check(group(got) === group([...comp]), 'Tarjan and Kosaraju disagree on the components');
+
+    /* ── and the visualised Kosaraju (#31) against both ── */
+    const kosaraju = get('graph-kosaraju');
+    const frames = record(kosaraju.run(g), 300000);
+    const last = frames.at(-1);
+    check(group(last.nodeGroup) === group([...comp]),
+      'the visualised Kosaraju disagrees with the suite\'s own on the components');
+    check(group(last.nodeGroup) === group(got), 'the visualised Kosaraju disagrees with Tarjan');
+
+    // Components in topological order: an edge between two components
+    // always runs from the one found earlier to the one found later. This
+    // is what the pros and cons claim, and Tarjan finds them the other way.
+    for (const e of g.edges) {
+      const [ka, kb] = [last.nodeGroup[e.a], last.nodeGroup[e.b]];
+      if (ka !== kb) check(ka < kb, `Kosaraju numbered component ${ka} before ${kb}, against the edge ${e.a}→${e.b}`);
+      const [ta, tb] = [got[e.a], got[e.b]];
+      if (ta !== tb) check(ta > tb, `Tarjan's components were expected in reverse topological order, but ${e.a}→${e.b} breaks it`);
+    }
+
+    // The picture: one flip, and every frame after it draws reversed arrows.
+    const flips = frames.filter((f) => f.note?.startsWith('every edge flipped'));
+    check(flips.length === 1, `expected one flip, saw ${flips.length}`);
+    const at = frames.indexOf(flips[0]);
+    check(frames.slice(0, at).every((f) => !f.reversed), 'arrows were reversed before the flip');
+    check(frames.slice(at).every((f) => f.reversed), 'arrows went back the right way round after the flip');
+
+    // Pass 1 labels each node with its place in the finishing order.
+    const places = last.nodeLabel.map(Number).sort((a, b) => a - b);
+    check(JSON.stringify(places) === JSON.stringify(Array.from({ length: n }, (_, i) => i + 1)),
+      `finishing-order labels should be 1 to ${n} once each, got ${last.nodeLabel}`);
+    check(last.stats.visited === 2 * n, `every node is entered once per pass, so ${2 * n} visits, not ${last.stats.visited}`);
   }
 
   /* ── bipartite: the verdict, and that a yes really does split the edges ── */
