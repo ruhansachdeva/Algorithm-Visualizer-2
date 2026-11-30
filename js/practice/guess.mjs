@@ -143,11 +143,11 @@ const shuffle = (xs) => {
 const shortName = (algo) => algo.name.replace(/^Maze:\s*/, '');
 
 /** Board size for the grid families: big enough to show a shape, small enough to read. */
-const COLS = 25;
-const ROWS = 13;
+export const COLS = 25;
+export const ROWS = 13;
 
 /** An empty board, S on the left and G on the right, as the visualizer lays it out. */
-function board() {
+export function board() {
   const mid = Math.floor(ROWS / 2);
   return {
     cols: COLS, rows: ROWS, walls: new Set(),
@@ -204,7 +204,15 @@ export function guessAlgorithm(seedKey) {
   const algo = findAlgo(id);
   const input = makeInput(family);
 
-  const run = (which) => record(findAlgo(which).run(structuredClone(input)), 20000);
+  // Every run starts from the same seed. The maze generators draw on it,
+  // so this is what lets a clip be replayed exactly, by the tests here
+  // and by anything later that wants to show the same run again; and it
+  // means each rival is judged on the same footing as the answer.
+  const replay = `${seedKey}:run`;
+  const run = (which) => {
+    setSeed(seedFrom(replay));
+    return record(findAlgo(which).run(structuredClone(input)), 20000);
+  };
   const frames = run(id);
 
   // Offered only if its own run on this input would look different.
@@ -223,8 +231,11 @@ export function guessAlgorithm(seedKey) {
     categoryName: algo.categoryName,
     prompt: pool.ask(input.array?.length),
     note: 'Watch it run. The clip loops, so take another look if you need one.',
-    clip: sampleClip(frames),
+    // Notes and counters stay behind: "pivot = 9" or "gap 4" would name
+    // the answer if anything ever displayed them.
+    clip: sampleClip(frames).map(({ note, stats, ...seen }) => seen),
     view: algo.view,
+    replay,
     options: shuffle([
       // The right answer's tell is the explanation, so it does not repeat here.
       { text: shortName(algo), correct: true },
