@@ -164,6 +164,17 @@
 /* A clip needs more room than one frame: a whole board, or 20 bars
    moving, has to be readable while it plays. */
 .q-visual.is-clip canvas { height: 230px; }
+.q-visual { position: relative; }
+/* Pause sits in the corner under the clip. No display rule here: the
+   page hides it with [hidden], which a display rule would override. */
+.clip-toggle {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 9px;
+}
 
 .q-hint {
   margin: 7px 0 0;

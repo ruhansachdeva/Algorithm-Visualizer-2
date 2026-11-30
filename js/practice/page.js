@@ -43,7 +43,7 @@ const dom = {
   barFill: $('score-bar-fill'), barLabel: $('score-bar-label'),
   card: $('card'), kindChip: $('kind-chip'), topic: $('card-topic'),
   prompt: $('q-prompt'), note: $('q-note'), code: $('q-code'),
-  visual: $('q-visual'), canvas: $('q-canvas'), hint: $('q-hint'),
+  visual: $('q-visual'), canvas: $('q-canvas'), hint: $('q-hint'), clipToggle: $('clip-toggle'),
   options: $('options'),
   feedback: $('feedback'), badge: $('feedback-badge'), extra: $('feedback-extra'),
   feedbackText: $('feedback-text'), links: $('feedback-links'),
@@ -203,22 +203,36 @@ function drawVisual(q) {
    The whole run, sampled down, playing on a loop with a pause on the
    finished picture so the result can be taken in before it restarts.
    One timer at a time, and it stops itself the moment the question on
-   screen is a different one. */
+   screen is a different one.
+
+   It can be paused, with the button under it or with p. Moving content
+   that starts on its own and runs for more than a few seconds needs a
+   way to stop it, and a paused frame is also the easiest place to check
+   a tell, such as a pivot dropping into place. */
 const CLIP_FPS = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 8 : 24;
 const CLIP_HOLD = 1600;
 let clipTimer = null;
 let clipAt = 0;
+let clipPaused = false;
 
 function stopClip() {
   clearTimeout(clipTimer);
   clipTimer = null;
   clipAt = 0;
+  clipPaused = false;
+  showClipState();
 }
 
 function playClip(q) {
   stopClip();
+  runClip(q);
+}
+
+/** Draw the current clip frame and schedule the next, unless paused. */
+function runClip(q) {
+  clearTimeout(clipTimer);
   const tick = () => {
-    if (currentQuestion !== q) return;
+    if (currentQuestion !== q || clipPaused) return;
     drawVisual(q);
     const last = clipAt >= q.clip.length - 1;
     clipTimer = setTimeout(() => {
@@ -228,6 +242,26 @@ function playClip(q) {
   };
   tick();
 }
+
+function toggleClip() {
+  const q = currentQuestion;
+  if (!q?.clip) return;
+  clipPaused = !clipPaused;
+  if (clipPaused) clearTimeout(clipTimer);
+  else runClip(q);
+  showClipState();
+}
+
+/** The button's label, and where the clip stopped while it is paused. */
+function showClipState() {
+  const q = currentQuestion;
+  dom.clipToggle.hidden = !q?.clip;
+  dom.clipToggle.textContent = clipPaused ? '▶ play' : '❙❙ pause';
+  dom.clipToggle.setAttribute('aria-pressed', String(clipPaused));
+  if (q?.clip) dom.hint.textContent = clipPaused ? `paused at frame ${clipAt + 1} of ${q.clip.length}` : '';
+}
+
+dom.clipToggle.addEventListener('click', toggleClip);
 
 function answer(q, index) {
   if (answered) return;
@@ -403,6 +437,10 @@ dom.resetBtn.addEventListener('click', () => {
 // questions with the mouse is more tiring than it needs to be.
 window.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea')) return;
+  if (e.key === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey && currentQuestion?.clip) {
+    toggleClip();
+    return;
+  }
   if (!answered && /^[1-4]$/.test(e.key)) {
     const btn = dom.options.children[Number(e.key) - 1];
     if (btn) { btn.click(); e.preventDefault(); }
