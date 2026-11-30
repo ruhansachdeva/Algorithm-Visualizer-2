@@ -1038,6 +1038,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.matches('input, select, textarea')) return;
+  // Ctrl+S, Cmd+R, Alt+← and the like belong to the browser. Without
+  // this, Ctrl+S switched sound on as the save dialog opened, and Cmd+R
+  // reset the player on its way to reloading. Shift is still ours.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
 
   switch (e.key) {
     case '?': e.preventDefault(); toggleHelp(); return;
