@@ -410,7 +410,7 @@ function renderTopics() {
   const revisit = progress.needsRevisit().length;
   dom.revisitNote.textContent = revisit
     ? `${revisit} question${revisit === 1 ? '' : 's'} to come back to — they are queued first.`
-    : 'Nothing outstanding. Questions you get wrong are queued up again here.';
+    : 'Nothing outstanding. Written questions you get wrong are queued up again here; generated ones are new every time.';
 }
 
 /* ───────────────────── controls ───────────────────── */
