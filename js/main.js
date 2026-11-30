@@ -15,6 +15,8 @@ import { GUIDES } from './category-guides.mjs';
 import { foldOrExplain } from './shared/fold-or-explain.js';
 import { getSeed, setSeed, reseed, rewind } from './rng.js';
 import { Player, record } from './engine/player.js';
+import { Sound } from './engine/sound.js';
+import { tonesFor } from './engine/tones.mjs';
 import { palette, fitCanvas } from './views/draw.js';
 import { barAt } from './views/array-view.js';
 import { navElement, rememberAlgo, requireMarkup } from './shared/chrome.js';
@@ -103,9 +105,20 @@ function syncHash() {
 
 /* ───────────────────────── player ──────────────────────── */
 
+/* Sound is decided before the player exists, since every frame it
+   shows may make one. See engine/tones.mjs for what is heard. */
+const sound = new Sound();
+
+/** Sound one frame, if sound is on and this view has any. */
+function hear(frame) {
+  if (!sound.enabled || current?.view !== 'array' || !frame) return;
+  sound.play(tonesFor(frame._race ? frame.a : frame));
+}
+
 const player = new Player({
   onFrame: (frame, i, total) => {
     paint(frame);
+    hear(frame);
     dom.scrub.max = String(Math.max(0, total - 1));
     dom.scrub.value = String(i);
     const pct = total > 1 ? Math.round((i / (total - 1)) * 100) : 100;
@@ -758,6 +771,15 @@ $('btn-fwd').addEventListener('click', () => player.step(1));
 $('btn-back').addEventListener('click', () => player.step(-1));
 $('btn-reset').addEventListener('click', () => player.reset());
 $('btn-end').addEventListener('click', () => player.toEnd());
+
+const soundBtn = $('btn-sound');
+soundBtn.addEventListener('click', () => {
+  sound.enabled = !sound.enabled;
+  // The click is what browsers wait for before allowing audio.
+  if (sound.enabled) sound.unlock();
+  soundBtn.classList.toggle('on', sound.enabled);
+  soundBtn.setAttribute('aria-pressed', String(sound.enabled));
+});
 
 const loopBtn = $('btn-loop');
 loopBtn.addEventListener('click', () => {
