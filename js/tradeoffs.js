@@ -382,6 +382,15 @@ export const TRADEOFFS = {
     useWhen: 'Circular dependency groups, condensing a graph, 2-SAT.',
     avoid: 'Undirected graphs, where plain connected components suffice.',
   },
+  'graph-kosaraju': {
+    pros: ['Nothing harder than depth-first search, twice. Far easier to get right, and to explain, than Tarjan\'s lowlinks.',
+           'Still O(V+E): the second pass and the flipped graph cost a constant factor, not a bigger order.',
+           'Components come out in topological order of the condensed graph, so every edge between two components points from an earlier one to a later one.'],
+    cons: ['Two passes where Tarjan\'s needs one, and a reversed copy of the graph held in memory.',
+           'Directed graphs only.'],
+    useWhen: 'Strongly connected components when clarity matters more than the last constant factor, or when you want the components in dependency order.',
+    avoid: 'Very large graphs where a second copy of the edges will not fit, which is where Tarjan\'s single pass earns its complexity.',
+  },
   'graph-max-flow': {
     pros: ['An enormous range of problems reduce to it — bipartite matching, scheduling, image segmentation, project selection.',
            'Edmonds-Karp is O(V·E²) however large the capacities are.',

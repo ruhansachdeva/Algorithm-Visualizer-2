@@ -13,6 +13,7 @@
      edgeState: Uint8Array,   // copied per frame
      nodeLabel: [],           // optional text under each node (distances)
      directed: bool, weighted: bool,
+     reversed: bool,          // optional: draw every arrow the other way
      note, stats
    }
    ============================================================ */
@@ -35,7 +36,7 @@ const GROUP_COLORS = [
 export function drawGraph(canvas, frame) {
   const { ctx, w, h } = fitCanvas(canvas);
   const C = colors();
-  const { nodes, edges, nodeState, edgeState, nodeLabel, nodeGroup, edgeLabel, directed, weighted } = frame;
+  const { nodes, edges, nodeState, edgeState, nodeLabel, nodeGroup, edgeLabel, directed, weighted, reversed } = frame;
   if (!nodes?.length) return;
 
   // Positions are computed once, the first time a graph is drawn, and then
@@ -74,11 +75,14 @@ export function drawGraph(canvas, frame) {
     line(ctx, x1, y1, x2, y2, edgeColor[st] ?? C.border, chosen ? 3.5 : st === E.LOOKING ? 2.5 : 1.5);
     ctx.globalAlpha = 1;
 
-    // arrow head for directed graphs
+    // arrow head for directed graphs. `reversed` draws every arrow the
+    // other way round, for an algorithm working on the flipped graph
+    // (Kosaraju's second pass) without copying the edges to do it.
     if (directed) {
-      const ang = Math.atan2(y2 - y1, x2 - x1);
-      const tipX = x2 - Math.cos(ang) * (R + 3);
-      const tipY = y2 - Math.sin(ang) * (R + 3);
+      const [fx, fy, tx, ty] = reversed ? [x2, y2, x1, y1] : [x1, y1, x2, y2];
+      const ang = Math.atan2(ty - fy, tx - fx);
+      const tipX = tx - Math.cos(ang) * (R + 3);
+      const tipY = ty - Math.sin(ang) * (R + 3);
       const size = 7;
       ctx.beginPath();
       ctx.moveTo(tipX, tipY);

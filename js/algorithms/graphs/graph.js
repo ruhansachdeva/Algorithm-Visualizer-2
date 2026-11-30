@@ -696,6 +696,161 @@ const tarjan = {
 };
 
 
+/* ─────────────── Kosaraju's Strongly-Connected Components ─────────────── */
+
+/* The same answer as Tarjan's, from two plain depth-first passes and
+   no clever numbering. Pass 1 only records the order nodes finish in.
+   Pass 2 runs on the graph with every edge flipped, starting from the
+   node that finished last: on the flipped graph a search from there
+   cannot leak into any other component, so whatever it reaches is
+   exactly one. The view draws the arrows reversed for pass 2, so the
+   flip is visible rather than taken on trust. */
+const kosaraju = {
+  ...base,
+  id: 'graph-kosaraju',
+  // One entry per thing drawn, worded to cover both passes. In pass 2 a
+  // node on the search path already has its component colour, and the
+  // view rings it instead of turning it red.
+  legend: [
+    ['--c-swap',    'on the search path (ringed once it has a component)'],
+    ['--c-visited', 'finished in pass 1, numbered in order'],
+    ['--c-compare', 'edge being looked at'],
+    ['--c-path',    'edge the search went down'],
+    ['--c-swap',    'faded: edge to a node already reached or claimed'],
+    ['#4da3ff',     'each colour is one component'],
+  ],
+  name: "Kosaraju's SCC",
+  about: "Finds the same groups as Tarjan's, the nodes that can all reach each other, with nothing cleverer than two depth-first searches. The first only notes the order in which nodes finish. Then every edge is flipped, and the second pass starts from whichever node finished last: on the flipped graph a search from there cannot leak out of its own component, so everything it reaches is one component. Repeat from the latest-finished node not yet claimed.",
+  cost: { best: 'O(V + E)', avg: 'O(V + E)', worst: 'O(V + E)', space: 'O(V + E)', stable: '—' },
+  graph: { directed: true, weighted: false },
+  pseudocode: [
+    'pass 1: depth-first search from every unvisited node',
+    '  a node finishes once everything it reaches is done; note the order',
+    'flip every edge',
+    'pass 2: take the unclaimed node that finished last',
+    '  search from it on the flipped graph, claiming what it reaches',
+    '  everything claimed by one search is one component',
+  ],
+  *run(inp) {
+    const n = inp.nodes.length;
+    const ns = blankN(inp), es = blankE(inp);
+    const seen = new Uint8Array(n);
+    const finishedAt = new Int32Array(n).fill(-1);
+    const order = [];                        // nodes, in the order they finished
+    const group = new Int32Array(n).fill(-1);
+    let components = 0, visits = 0, reversed = false;
+
+    // The flipped graph: for each node, the nodes with an edge INTO it,
+    // keeping the edge's index so the picture can light the right line.
+    const flipped = Array.from({ length: n }, () => []);
+    for (let u = 0; u < n; u++) {
+      for (const { to, edge } of inp.adj[u]) flipped[to].push({ to: u, edge });
+    }
+
+    // "3" under a node means it finished third in pass 1.
+    const labels = () => Array.from({ length: n }, (_, i) =>
+      (finishedAt[i] < 0 ? '' : String(finishedAt[i] + 1)));
+
+    const frame = (extra) => gf(inp, ns, es, {
+      nodeLabel: labels(),
+      nodeGroup: Array.from(group),
+      reversed,
+      stats: { visited: visits, finished: order.length, components },
+      ...extra,
+    });
+
+    yield frame({ line: 0, note: 'pass 1: depth-first search, noting the order nodes finish in' });
+
+    /* ── pass 1: finishing order ── */
+    function* explore(u) {
+      seen[u] = 1;
+      visits++;
+      ns[u] = N.CURRENT;
+      yield frame({ line: 0, note: `exploring from ${nm(inp, u)}` });
+
+      for (const { to, edge } of inp.adj[u]) {
+        es[edge] = E.LOOKING;
+        if (!seen[to]) {
+          yield frame({ line: 0, note: `${nm(inp, to)} is new, so go deeper` });
+          es[edge] = E.CHOSEN;
+          yield* explore(to);
+        } else {
+          es[edge] = E.REJECTED;
+          yield frame({ line: 0, note: `${nm(inp, to)} has been reached already` });
+        }
+      }
+
+      finishedAt[u] = order.length;
+      order.push(u);
+      ns[u] = N.VISITED;
+      yield frame({ line: 1, note: `${nm(inp, u)} is finished: number ${order.length} in the finishing order` });
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (!seen[i]) yield* explore(i);
+    }
+
+    /* ── flip ── */
+    reversed = true;
+    es.fill(E.IDLE);
+    ns.fill(N.IDLE);
+    const last = order[order.length - 1];
+    yield frame({
+      line: 2,
+      note: `every edge flipped. ${nm(inp, last)} finished last, so pass 2 starts there`,
+    });
+
+    /* ── pass 2: one search per component, latest finisher first ── */
+    function* claim(u, members) {
+      group[u] = components;
+      visits++;
+      ns[u] = N.CURRENT;
+      members.push(nm(inp, u));
+      yield frame({ line: 4, note: `${nm(inp, u)} joins component ${components + 1}` });
+
+      for (const { to, edge } of flipped[u]) {
+        es[edge] = E.LOOKING;
+        if (group[to] === -1) {
+          yield frame({ line: 4, note: `${nm(inp, u)} → ${nm(inp, to)} on the flipped graph: unclaimed, so follow it` });
+          es[edge] = E.CHOSEN;
+          yield* claim(to, members);
+        } else {
+          es[edge] = E.REJECTED;
+          yield frame({
+            line: 4,
+            note: group[to] === components
+              ? `${nm(inp, to)} is already in this component`
+              : `${nm(inp, to)} belongs to component ${group[to] + 1}, which is finished: ignore it`,
+          });
+        }
+      }
+      ns[u] = N.DONE;
+    }
+
+    for (let k = order.length - 1; k >= 0; k--) {
+      const root = order[k];
+      if (group[root] !== -1) continue;
+      yield frame({ line: 3, note: `${nm(inp, root)} finished latest of the unclaimed nodes (number ${k + 1}): search from it` });
+      const members = [];
+      yield* claim(root, members);
+      components++;
+      yield frame({ line: 5, note: `component ${components}: {${members.join(', ')}}` });
+    }
+
+    const sizes = {};
+    for (let i = 0; i < n; i++) sizes[group[i]] = (sizes[group[i]] || 0) + 1;
+    const cyclic = Object.values(sizes).filter((v) => v > 1).length;
+
+    yield frame({
+      note: `${components} component${components === 1 ? '' : 's'}` +
+        (cyclic
+          ? `, ${cyclic === 1 ? 'one of them containing' : `${cyclic} of them containing`} a cycle`
+          : ', no cycles: every node stands alone'),
+    });
+  },
+};
+
+
 /* ────────────────────── Floyd-Warshall ─────────────────── */
 
 const floydWarshall = {
@@ -968,4 +1123,4 @@ const bridges = {
   },
 };
 
-export const GRAPHS = [bfs, dfs, dijkstra, bellmanFord, floydWarshall, topo, unionFind, kruskal, prim, cycleDetect, bipartite, bridges, tarjan, ...MAXFLOW];
+export const GRAPHS = [bfs, dfs, dijkstra, bellmanFord, floydWarshall, topo, unionFind, kruskal, prim, cycleDetect, bipartite, bridges, tarjan, kosaraju, ...MAXFLOW];

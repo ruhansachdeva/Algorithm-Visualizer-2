@@ -1,6 +1,6 @@
 # Algorithm Visualizer
 
-A browser-based visualizer for 94 classic algorithms — sorting, searching,
+A browser-based visualizer for 95 classic algorithms — sorting, searching,
 pathfinding, graphs, trees, dynamic programming, string matching, backtracking,
 number theory, geometry and maze generation.
 
@@ -126,6 +126,7 @@ Worth racing:
 | `#avl-insert+rb-insert` | AVL ends shorter, red-black rotates less |
 | `#timsort+merge` | on sorted input Timsort stops almost immediately |
 | `#str-naive+str-kmp` | count the comparisons each one spends |
+| `#graph-tarjan+graph-kosaraju` | the same components; Kosaraju's takes two passes, and flips every arrow for the second |
 
 Only algorithms that take the same kind of input can race, so the dropdown
 only ever offers sensible opponents.
@@ -162,7 +163,7 @@ and says so.
 | Sorting | 20 | bubble, cocktail, selection, insertion, binary insertion, shell, comb, gnome, odd-even, merge, **Timsort**★, **quick**★, quick 3-way, heap, counting, radix, bucket, cycle, pancake, bogo |
 | Searching | 8 | linear, **binary**★, quickselect, jump, exponential, interpolation, ternary, Fibonacci |
 | Pathfinding | 6 | BFS, DFS, Dijkstra, **A\***★, greedy best-first, bidirectional BFS |
-| Graphs | 14 | BFS, DFS, **Dijkstra**★, Bellman-Ford, Floyd-Warshall, topological sort, union-find, Kruskal, Prim, cycle detection, bipartite check, bridges & cut vertices, Tarjan's SCC, **maximum flow** |
+| Graphs | 15 | BFS, DFS, **Dijkstra**★, Bellman-Ford, Floyd-Warshall, topological sort, union-find, Kruskal, Prim, cycle detection, bipartite check, bridges & cut vertices, Tarjan's SCC, Kosaraju's SCC, **maximum flow** |
 | Trees | 15 | BST insert/search/delete, in/pre/post/level-order traversal, **AVL**★, **red-black**★, binary heap, **segment tree build/query**, trie insert/search, Huffman coding |
 | Dynamic programming | 10 | Fibonacci, Kadane, LIS, coin change, subset sum, knapsack, rod cutting, **LCS**★, edit distance, matrix chain order |
 | String matching | 6 | naive, **KMP**★, Z-algorithm, **Boyer-Moore**★, Rabin-Karp, longest palindrome |
@@ -216,6 +217,11 @@ split the job between reads and writes.
   route runs *backwards* along an edge, the caption says so: that is the
   algorithm taking back flow an earlier route had committed, and it is the
   part that makes the whole thing correct.
+- **Kosaraju's SCC**: watch the arrows. Halfway through, every one of
+  them flips. The second pass searches the reversed graph from whichever
+  node finished last, and each search it starts stays inside exactly one
+  component. Race it against **Tarjan's SCC**: the same answer in about
+  half the steps, from one pass and some clever numbering.
 - **Closest pair of points** on 60 points: about 11% of the measurements that
   comparing every pair would take.
 - Set the array shape to **already sorted** and run **Timsort**: it finds one
