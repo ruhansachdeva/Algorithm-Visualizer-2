@@ -56,3 +56,30 @@ export function tonesFor(frame) {
     .sort((a, b) => a - b);
   return freqs.slice(0, MOST);
 }
+
+/** True for the last frame of a sort: every bar locked in, in order. */
+export function finishedSorted(frame) {
+  const arr = frame?.array;
+  if (!Array.isArray(arr) || arr.length < 2) return false;
+  if ((frame.sorted?.length ?? 0) !== arr.length) return false;
+  return arr.every((v, i) => i === 0 || arr[i - 1] <= v);
+}
+
+/**
+ * The rising run played once a sort finishes: every bar from left to
+ * right, thinned to at most `most` notes so 120 bars do not take as
+ * long to play as a sort of 12 does.
+ */
+export function sweepFor(frame, most = 32) {
+  if (!finishedSorted(frame)) return [];
+  const arr = frame.array;
+  const lo = arr[0];
+  const hi = arr[arr.length - 1];
+  const n = Math.min(most, arr.length);
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const i = n === 1 ? 0 : Math.round((k * (arr.length - 1)) / (n - 1));
+    out.push(frequencyFor(arr[i], lo, hi));
+  }
+  return out;
+}
