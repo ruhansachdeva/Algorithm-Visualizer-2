@@ -14,7 +14,7 @@ import { icon } from './icons.js';
 import { GUIDES } from './category-guides.mjs';
 import { foldOrExplain } from './shared/fold-or-explain.js';
 import { getSeed, setSeed, reseed, rewind } from './rng.js';
-import { Player, record } from './engine/player.js';
+import { Player, record, speedToDelay } from './engine/player.js';
 import { Sound } from './engine/sound.js';
 import { tonesFor } from './engine/tones.mjs';
 import { palette, fitCanvas } from './views/draw.js';
@@ -109,10 +109,28 @@ function syncHash() {
    shows may make one. See engine/tones.mjs for what is heard. */
 const sound = new Sound();
 
+/* A re-run shows its first frame straight away, and so does every
+   keystroke in a typed field and every pixel of a dragged wall. None of
+   those is a step anyone asked to hear, so they are shown in silence. */
+let quiet = false;
+let lastHeard = 0;
+
 /** Sound one frame, if sound is on and this view has any. */
 function hear(frame) {
-  if (!sound.enabled || current?.view !== 'array' || !frame) return;
-  sound.play(tonesFor(frame._race ? frame.a : frame));
+  if (!sound.enabled || quiet || current?.view !== 'array' || !frame) return;
+
+  // The player shows at most one frame per screen refresh, but scrubbing
+  // can fire faster than that. Past about 35 tones a second they stop
+  // being steps and become a buzz, so the extras are dropped rather than
+  // stacked.
+  const now = performance.now();
+  if (now - lastHeard < 28) return;
+  lastHeard = now;
+
+  // Longer tones when there is time between steps, short ones when not:
+  // 120ms at the slowest speed, down to 40ms.
+  const duration = Math.min(0.12, Math.max(0.04, speedToDelay(Number(dom.speed.value)) * 0.8 / 1000));
+  sound.play(tonesFor(frame._race ? frame.a : frame), { duration });
 }
 
 const player = new Player({
@@ -513,6 +531,7 @@ function rerun(preserveStep = false) {
 
   renderLegend(legendFor(frames, current));
   const keepAt = preserveStep ? player.index : 0;
+  quiet = true;
   player.load(frames);
   if (keepAt) player.seek(Math.min(keepAt, frames.length - 1));
 
@@ -521,6 +540,7 @@ function rerun(preserveStep = false) {
     player.seek(pendingStep);
     pendingStep = null;
   }
+  quiet = false;
 }
 
 /**
