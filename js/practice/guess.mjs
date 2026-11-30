@@ -10,6 +10,11 @@
    algorithm produced the clip, so it cannot be wrong.
    ============================================================ */
 
+import { findAlgo } from '../registry.js';
+import { record } from '../engine/player.js';
+import { CELL } from '../views/grid-view.js';
+import { setSeed, seedFrom, random } from '../rng.js';
+
 /**
  * The algorithms that can be asked about, by family, each with its
  * tell: what on screen gives it away. A tell is the explanation when
@@ -120,4 +125,111 @@ export function looksDifferent(a, b) {
     if (frameKey(fa) !== frameKey(fb)) differ++;
   }
   return differ >= MOMENTS / 3;
+}
+
+/* ───────────────────── the question ───────────────────── */
+
+const pick = (xs) => xs[Math.floor(random() * xs.length)];
+const shuffle = (xs) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+/** "Maze: Recursive Backtracker" reads as just "Recursive Backtracker" among three mazes. */
+const shortName = (algo) => algo.name.replace(/^Maze:\s*/, '');
+
+/** Board size for the grid families: big enough to show a shape, small enough to read. */
+const COLS = 25;
+const ROWS = 13;
+
+/** An empty board, S on the left and G on the right, as the visualizer lays it out. */
+function board() {
+  const mid = Math.floor(ROWS / 2);
+  return {
+    cols: COLS, rows: ROWS, walls: new Set(),
+    start: mid * COLS + 2, goal: mid * COLS + (COLS - 3),
+    weights: null, diagonal: false,
+  };
+}
+
+/**
+ * The input a family's clip is made from.
+ *
+ * Searches get scattered walls: on an empty board A* and greedy
+ * best-first trace the same cells, and a wall or two is what makes them
+ * show their characters. The walls must leave a way through, or every
+ * search ends the same way, having found nothing.
+ */
+function makeInput(family) {
+  if (family === 'sorting') {
+    const n = 16 + Math.floor(random() * 7);
+    return { array: Array.from({ length: n }, () => 5 + Math.floor(random() * 91)) };
+  }
+  if (family === 'mazes') return board();
+
+  const bfs = findAlgo('grid-bfs');
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const input = board();
+    for (let i = 0; i < COLS * ROWS; i++) {
+      if (i !== input.start && i !== input.goal && random() < 0.2) input.walls.add(i);
+    }
+    const last = record(bfs.run(structuredClone(input)), 20000).at(-1);
+    if (last.cells?.includes(CELL.PATH)) return input;
+  }
+  return board();
+}
+
+/** Sorting half the time, searches and mazes sharing the rest. */
+function pickFamily() {
+  const r = random();
+  return r < 0.5 ? 'sorting' : r < 0.8 ? 'pathfinding' : 'mazes';
+}
+
+/**
+ * One question: a clip of a real run, and the algorithm that made it
+ * among up to three others that would have looked different on the same
+ * input. Returns null when fewer than two such others exist, rather than
+ * padding the options with ones that look the same.
+ */
+export function guessAlgorithm(seedKey) {
+  setSeed(seedFrom(seedKey));
+  const family = pickFamily();
+  const pool = POOLS[family];
+  const ids = Object.keys(pool.tells);
+  const id = pick(ids);
+  const algo = findAlgo(id);
+  const input = makeInput(family);
+
+  const run = (which) => record(findAlgo(which).run(structuredClone(input)), 20000);
+  const frames = run(id);
+
+  // Offered only if its own run on this input would look different.
+  const rivals = [];
+  for (const other of shuffle(ids.filter((x) => x !== id))) {
+    if (rivals.length === 3) break;
+    if (looksDifferent(frames, run(other))) rivals.push(other);
+  }
+  if (rivals.length < 2) return null;
+
+  return {
+    id: `gen:guess:${id}:${seedKey}`,
+    kind: 'guess',
+    algo: id,
+    category: algo.category,
+    categoryName: algo.categoryName,
+    prompt: pool.ask(input.array?.length),
+    note: 'Watch it run. The clip loops, so take another look if you need one.',
+    clip: sampleClip(frames),
+    view: algo.view,
+    options: shuffle([
+      // The right answer's tell is the explanation, so it does not repeat here.
+      { text: shortName(algo), correct: true },
+      ...rivals.map((r) => ({ text: shortName(findAlgo(r)), correct: false, why: pool.tells[r] })),
+    ]),
+    explain: `${shortName(algo)}. ${pool.tells[id]}`,
+  };
 }
