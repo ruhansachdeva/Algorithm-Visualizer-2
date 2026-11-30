@@ -16,7 +16,7 @@ import { foldOrExplain } from './shared/fold-or-explain.js';
 import { getSeed, setSeed, reseed, rewind } from './rng.js';
 import { Player, record, speedToDelay } from './engine/player.js';
 import { Sound } from './engine/sound.js';
-import { tonesFor } from './engine/tones.mjs';
+import { tonesFor, sweepFor } from './engine/tones.mjs';
 import { palette, fitCanvas } from './views/draw.js';
 import { barAt } from './views/array-view.js';
 import { navElement, rememberAlgo, requireMarkup } from './shared/chrome.js';
@@ -115,28 +115,74 @@ const sound = new Sound();
 let quiet = false;
 let lastHeard = 0;
 
-/** Sound one frame, if sound is on and this view has any. */
-function hear(frame) {
+/** How far apart a race's two sides sit, from -1 (left) to 1 (right). */
+const RACE_PAN = 0.6;
+let lastIndex = -1;
+
+/**
+ * Sound one frame, if sound is on and this view has any.
+ * @param {object} frame  the frame now showing
+ * @param {number} i      its index, to tell arriving at the end from sitting there
+ */
+function hear(frame, i) {
+  const prev = lastIndex;
+  lastIndex = i;
   if (!sound.enabled || quiet || current?.view !== 'array' || !frame) return;
+  const forward = prev < i;
 
-  // The player shows at most one frame per screen refresh, but scrubbing
-  // can fire faster than that. Past about 35 tones a second they stop
-  // being steps and become a buzz, so the extras are dropped rather than
-  // stacked.
-  const now = performance.now();
-  if (now - lastHeard < 28) return;
-  lastHeard = now;
+  if (frame._race) {
+    // Side A on the left, side B on the right, as on screen. A side that
+    // has finished holds its last frame, so it falls silent rather than
+    // repeating it; the moment it finishes, it plays its sweep.
+    const before = player.frames[prev];
+    const sides = [
+      [frame.a, frame.doneA, before?.doneA, -RACE_PAN],
+      [frame.b, frame.doneB, before?.doneB, RACE_PAN],
+    ];
+    for (const [f, done, wasDone, pan] of sides) {
+      if (forward && done && !wasDone) sound.run(sweepFor(f), { pan });
+    }
+    if (!due()) return;
+    const duration = toneLength();
+    for (const [f, done, , pan] of sides) {
+      if (!done) sound.play(tonesFor(f), { duration, pan });
+    }
+    return;
+  }
 
-  // Longer tones when there is time between steps, short ones when not:
-  // 120ms at the slowest speed, down to 40ms.
-  const duration = Math.min(0.12, Math.max(0.04, speedToDelay(Number(dom.speed.value)) * 0.8 / 1000));
-  sound.play(tonesFor(frame._race ? frame.a : frame), { duration });
+  // Arriving at the end of a sort, by playing or by jumping, resolves
+  // into one rising sweep. Scrubbing backwards onto it does not.
+  if (forward && i === player.frames.length - 1) {
+    const sweep = sweepFor(frame);
+    if (sweep.length) { sound.run(sweep); return; }
+  }
+  if (!due()) return;
+  sound.play(tonesFor(frame), { duration: toneLength() });
 }
+
+/**
+ * The player shows at most one frame per screen refresh, but scrubbing
+ * can fire faster than that. Past about 35 tones a second they stop
+ * being steps and become a buzz, so the extras are dropped rather than
+ * stacked.
+ */
+function due() {
+  const now = performance.now();
+  if (now - lastHeard < 28) return false;
+  lastHeard = now;
+  return true;
+}
+
+/**
+ * Longer tones when there is time between steps, short ones when not:
+ * 120ms at the slowest speed, down to 40ms.
+ */
+const toneLength = () => Math.min(0.12, Math.max(0.04, speedToDelay(Number(dom.speed.value)) * 0.8 / 1000));
 
 const player = new Player({
   onFrame: (frame, i, total) => {
     paint(frame);
-    hear(frame);
+    hear(frame, i);
     dom.scrub.max = String(Math.max(0, total - 1));
     dom.scrub.value = String(i);
     const pct = total > 1 ? Math.round((i / (total - 1)) * 100) : 100;
