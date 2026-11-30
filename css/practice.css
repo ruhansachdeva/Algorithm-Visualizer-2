@@ -156,6 +156,10 @@
   border-radius: 8px;
 }
 
+/* A clip needs more room than one frame: a whole board, or 20 bars
+   moving, has to be readable while it plays. */
+.q-visual.is-clip canvas { height: 230px; }
+
 .q-hint {
   margin: 7px 0 0;
   font-family: var(--mono);
@@ -446,6 +450,7 @@
   .option.is-right::after,
   .option.is-wrong.is-chosen::after { display: none; }
   .q-visual canvas { height: 140px; }
+  .q-visual.is-clip canvas { height: 190px; }
   /* More characters per line before the snippet needs scrolling. */
   .q-code { font-size: 11.5px; padding: 11px 12px; }
 }

@@ -107,6 +107,7 @@ function nextQuestion() {
 }
 
 function showEmpty() {
+  stopClip();
   currentQuestion = null;
   dom.kindChip.textContent = 'nothing selected';
   dom.topic.textContent = '';
@@ -140,9 +141,12 @@ function render(q) {
     dom.code.hidden = true;
   }
 
-  dom.visual.hidden = !q.frame;
+  stopClip();
+  dom.visual.hidden = !q.frame && !q.clip;
+  dom.visual.classList.toggle('is-clip', !!q.clip);
   dom.hint.textContent = q.hint ?? '';
-  if (q.frame) requestAnimationFrame(() => drawVisual(q));
+  if (q.clip) requestAnimationFrame(() => playClip(q));
+  else if (q.frame) requestAnimationFrame(() => drawVisual(q));
 
   /* ── options ── */
   dom.options.replaceChildren();
@@ -184,14 +188,45 @@ function render(q) {
  * A redrawn approximation would be a different question.
  */
 function drawVisual(q) {
-  if (!q?.frame) return;
+  const frame = q?.clip ? q.clip[clipAt] : q?.frame;
+  if (!frame) return;
   const draw = VIEWS[q.view];
   if (!draw) return;
   try {
-    draw(dom.canvas, q.frame, q.viewAlgo);
+    draw(dom.canvas, frame, q.viewAlgo);
   } catch {
     dom.visual.hidden = true;
   }
+}
+
+/* ── clips, for "guess the algorithm" ──
+   The whole run, sampled down, playing on a loop with a pause on the
+   finished picture so the result can be taken in before it restarts.
+   One timer at a time, and it stops itself the moment the question on
+   screen is a different one. */
+const CLIP_FPS = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 8 : 24;
+const CLIP_HOLD = 1600;
+let clipTimer = null;
+let clipAt = 0;
+
+function stopClip() {
+  clearTimeout(clipTimer);
+  clipTimer = null;
+  clipAt = 0;
+}
+
+function playClip(q) {
+  stopClip();
+  const tick = () => {
+    if (currentQuestion !== q) return;
+    drawVisual(q);
+    const last = clipAt >= q.clip.length - 1;
+    clipTimer = setTimeout(() => {
+      clipAt = last ? 0 : clipAt + 1;
+      tick();
+    }, last ? CLIP_HOLD : 1000 / CLIP_FPS);
+  };
+  tick();
 }
 
 function answer(q, index) {
