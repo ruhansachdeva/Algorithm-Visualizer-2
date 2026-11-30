@@ -24,3 +24,35 @@ export function frequencyFor(value, lo, hi) {
   const t = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
   return LOW * Math.pow(HIGH / LOW, t);
 }
+
+/** At most this many tones at once: two bars compared or swapped. */
+const MOST = 2;
+
+/**
+ * The pitches one frame of the bar chart should make.
+ *
+ * What sounds, in order of preference: bars being moved, else bars
+ * being compared, else the cursor, else a found bar. Only one kind
+ * sounds per frame. A swap usually shows the same two bars that were
+ * just compared, and sounding both would blur every step into a chord.
+ *
+ * @returns {number[]} frequencies in Hz, lowest first; empty for silence
+ */
+export function tonesFor(frame) {
+  const arr = frame?.array;
+  if (!Array.isArray(arr) || !arr.length) return [];
+
+  const pick = [frame.swap, frame.compare, frame.cursor, frame.found]
+    .map((x) => (x === undefined || x === null ? [] : [].concat(x)))
+    .find((list) => list.length) || [];
+
+  const indices = pick.filter((i) => Number.isInteger(i) && i >= 0 && i < arr.length);
+  if (!indices.length) return [];
+
+  const lo = Math.min(...arr);
+  const hi = Math.max(...arr);
+  const freqs = [...new Set(indices.map((i) => arr[i]))]
+    .map((v) => frequencyFor(v, lo, hi))
+    .sort((a, b) => a - b);
+  return freqs.slice(0, MOST);
+}
