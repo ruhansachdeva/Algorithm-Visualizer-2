@@ -46,6 +46,15 @@ export async function run() {
   equal(tonesFor(undefined), [], 'no frame at all');
   equal(tonesFor({ array: arr, cursor: 0 }).length, 1, 'cursor 0 is a real index, not "no cursor"');
 
+  /* ── the counts row under the bars ── */
+  const aux = (highlight, n = 5) => ({ label: 'counts', values: Array(n).fill(1), highlight });
+  equal(tonesFor({ array: arr, aux: aux(0) }), [LOW], 'the first slot of the counts row is the lowest pitch');
+  equal(tonesFor({ array: arr, aux: aux(4) }), [HIGH], 'the last slot is the highest');
+  equal(tonesFor({ array: arr, aux: aux(2), compare: [1] }), [f(40)], 'a highlighted bar wins over the counts row');
+  equal(tonesFor({ array: arr, aux: aux(9) }), [], 'a highlight past the end of the row is ignored');
+  equal(tonesFor({ array: arr, aux: { label: 'x', values: [] , highlight: 0 } }), [], 'an empty row is silent');
+  equal(tonesFor({ array: arr, aux: aux(undefined) }), [], 'a row with nothing highlighted is silent');
+
   /* ── the finishing sweep ── */
   const done = { array: [1, 2, 3, 4], sorted: [0, 1, 2, 3] };
   check(finishedSorted(done), 'a fully sorted final frame was not recognised');
