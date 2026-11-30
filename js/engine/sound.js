@@ -37,10 +37,14 @@ export class Sound {
     return this.ctx;
   }
 
-  /** Call from inside a click or key press handler. */
+  /**
+   * Call from inside a click or key press handler. Safe to call on every
+   * one: it does nothing while the audio is running. Safari reports
+   * "interrupted" after an app switch, which needs the same resume.
+   */
   unlock() {
     const ctx = this._ensure();
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
   }
 
   /**

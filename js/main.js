@@ -877,17 +877,17 @@ try {
     sound.enabled = true;
     soundBtn.classList.add('on');
     soundBtn.setAttribute('aria-pressed', 'true');
-    // Turned on in an earlier visit: audio is allowed from the first
-    // interaction with this one.
-    const wake = () => {
-      sound.unlock();
-      window.removeEventListener('pointerdown', wake, true);
-      window.removeEventListener('keydown', wake, true);
-    };
-    window.addEventListener('pointerdown', wake, true);
-    window.addEventListener('keydown', wake, true);
   }
 } catch {}
+
+/* Audio can only start, or restart, inside a click or key press. That
+   matters twice: a saved "on" needs the first one on the page, and
+   Safari on iOS interrupts audio when you switch apps, needing another.
+   So while sound is on, every press checks; unlock() does nothing when
+   the audio is already running, which is almost always. */
+const wake = () => { if (sound.enabled) sound.unlock(); };
+window.addEventListener('pointerdown', wake, true);
+window.addEventListener('keydown', wake, true);
 
 const loopBtn = $('btn-loop');
 loopBtn.addEventListener('click', () => {
