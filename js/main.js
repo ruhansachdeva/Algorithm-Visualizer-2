@@ -9,7 +9,7 @@
    ============================================================ */
 
 import { CATEGORIES, VIEWS, HIT_TEST, findAlgo, ALL } from './registry.js';
-import { buildInputs, pointer, fitGridRows } from './inputs.js';
+import { buildInputs, pointer, fitGridRows, typedValues, applyTypedValues, clearTypedValues } from './inputs.js';
 import { icon } from './icons.js';
 import { GUIDES } from './category-guides.mjs';
 import { foldOrExplain } from './shared/fold-or-explain.js';
@@ -18,6 +18,7 @@ import { Player, record } from './engine/player.js';
 import { palette, fitCanvas } from './views/draw.js';
 import { barAt } from './views/array-view.js';
 import { navElement, rememberAlgo, requireMarkup } from './shared/chrome.js';
+import { parseHash as readHash, formatHash } from './shared/hash.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,41 +64,22 @@ let pendingStep = null;    // step requested by the URL, applied after recording
 let pendingRival = null;   // opponent named in the URL
 let pendingSeed = null;    // seed named in the URL
 
-/**
- * '#quick@120'            -> { id: 'quick', rival: null, step: 120 }
- * '#grid-bfs+grid-astar'  -> a race, shareable as a link
- */
-function parseHash() {
-  const raw = location.hash.slice(1);
-  if (!raw) return { id: '', rival: null, step: null };
+/** What the URL says right now: see shared/hash.mjs for the forms. */
+const parseHash = () => readHash(location.hash);
 
-  // Peel the parts off in the order they can be separated: the seed is
-  // last, so it has to come off FIRST — otherwise '#bubble@40~zz9' reads
-  // its step as "40~zz9", which is not a number, and the seed vanishes.
-  const tilde = raw.indexOf('~');
-  const withoutSeed = tilde === -1 ? raw : raw.slice(0, tilde);
-  const seed = tilde === -1 ? null : raw.slice(tilde + 1);
-
-  const at = withoutSeed.indexOf('@');
-  const names = at === -1 ? withoutSeed : withoutSeed.slice(0, at);
-  const step = at === -1 ? null : Number(withoutSeed.slice(at + 1));
-
-  const plus = names.indexOf('+');
-  return {
-    id: plus === -1 ? names : names.slice(0, plus),
-    rival: plus === -1 ? null : names.slice(plus + 1),
-    step: Number.isFinite(step) ? step : null,
-    seed,
-  };
-}
-
-/** Keep the URL in step with what is on screen, seed included. */
+/** Keep the URL in step with what is on screen, seed and typed values included. */
 function syncHash() {
   if (!current) return;
-  const want = current.id + (rival ? `+${rival.id}` : '') + `~${getSeed()}`;
+  const values = typedValues(current);
+  const want = formatHash({ id: current.id, rival: rival?.id, seed: getSeed(), values });
   const now = parseHash();
   if (now.id !== current.id || (now.rival || null) !== (rival?.id || null) || now.seed !== getSeed()) {
     location.hash = want;
+  } else if (now.values !== values) {
+    // Typing changes the values on every keystroke. Replacing the entry
+    // rather than adding one keeps the back button meaning "the previous
+    // algorithm", not "the previous character".
+    history.replaceState(null, '', `#${want}`);
   }
 }
 
@@ -451,8 +433,9 @@ function select(id) {
   if (algo.view === 'grid') fitGridRows(dom.canvas);
 
   // Typing in a text input re-runs on every keystroke; keeping the playhead
-  // stops the view snapping back to step 1 between characters.
-  readInput = buildInputs(algo, dom.inputs, () => rerun(true));
+  // stops the view snapping back to step 1 between characters. The URL
+  // follows, so a link copied mid-edit holds what is on screen.
+  readInput = buildInputs(algo, dom.inputs, () => { rerun(true); syncHash(); });
   rerun();
 
   // remember the choice across reloads
@@ -952,7 +935,7 @@ const copyBtn = $('copy-link');
 copyBtn.addEventListener('click', async () => {
   const base = location.href.split('#')[0];
   const where = current
-    ? `${current.id}${rival ? `+${rival.id}` : ''}@${player.index}~${getSeed()}`
+    ? formatHash({ id: current.id, rival: rival?.id, step: player.index, seed: getSeed(), values: typedValues(current) })
     : '';
   const original = copyBtn.innerHTML;
   const flash = (mark) => {
@@ -1029,13 +1012,29 @@ try {
     || 'bubble';
 } catch { startId = fromHash && findAlgo(fromHash) ? fromHash : 'bubble'; }
 
+// Values someone typed travel in the link; only the algorithm the link
+// names can take them.
+if (hashNow.values && startId === fromHash) applyTypedValues(findAlgo(startId), hashNow.values);
+
 select(startId);
 
 window.addEventListener('hashchange', () => {
-  const { id, rival: r, step, seed } = parseHash();
-  if (!id || !findAlgo(id)) return;
+  const { id, rival: r, step, seed, values } = parseHash();
+  const algo = findAlgo(id);
+  if (!algo) return;
+
+  // A link with values shows those values; a link without them shows
+  // what its seed generates, even if something was typed here before.
+  let inputChanged = false;
+  if (values && values !== typedValues(algo)) {
+    inputChanged = applyTypedValues(algo, values);
+  } else if (!values && clearTypedValues(algo)) {
+    rewind();
+    inputChanged = true;
+  }
+
   if (seed && seed !== getSeed()) { setSeed(seed); select(id); return; }
-  if (id !== current?.id || (r || null) !== (rival?.id || null)) {
+  if (inputChanged || id !== current?.id || (r || null) !== (rival?.id || null)) {
     pendingStep = step;
     pendingRival = r;
     select(id);

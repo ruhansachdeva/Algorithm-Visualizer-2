@@ -25,6 +25,8 @@ const SUITES = [
   './strings.test.mjs',
   './backtracking.test.mjs',
   './math-geometry.test.mjs',
+  './custom-input.test.mjs',
+  './hash.test.mjs',
   // Last on purpose: it checks the pages rather than the algorithms, and
   // keeping it away from the suites above means two branches adding a
   // suite each do not land on the same line.

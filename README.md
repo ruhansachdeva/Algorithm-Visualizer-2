@@ -84,6 +84,29 @@ the link's author was looking at** — the trailing seed reproduces the input
 exactly, so a link to a specific moment really does show that moment. The ⧉
 button in the header copies one.
 
+## Your own input
+
+Sorting, searching and the trees take values you type. Put numbers in
+the **your own** field under the stage, separated by commas or spaces,
+and the run follows as you type. Anything that cannot be used is
+explained beside the field rather than quietly dropped.
+
+| | how many | values | repeats |
+| --- | --- | --- | --- |
+| Sorting | 2 to 120 (Bogo Sort: 9) | -999 to 999 | kept |
+| Searching | 2 to 90 | 0 to 999 | removed, so the target has one index |
+| Trees | 1 to 24 | 0 to 999 | removed, since a key appears once |
+
+Typed values travel in the link like everything else:
+`#quick@40~k3f=5,3,8,1` opens Quick Sort at step 40 on 5, 3, 8, 1. The
+size slider, the shape and **new array** all go back to generated
+values.
+
+A typed search list keeps your order, and that order sets "list
+order": type an unsorted list for **Binary Search** and it has to sort
+it first, on the bill. A typed tree inserts its keys in your order,
+which is what decides its shape.
+
 ## Race mode
 
 The **race** dropdown next to the speed slider runs a second algorithm beside
@@ -145,6 +168,9 @@ split the job between reads and writes.
   twenty-three. For a *single* lookup, linear search wins outright, and the
   verdict says from roughly which search onwards sorting starts to pay.
 
+- Type `1 2 3 4 5 6 7` into **BST Insert**, then race it against **AVL
+  Insert**: the same keys make a list of height 7 on one side and a tree
+  of height 3 on the other.
 - Set the array shape to **already sorted**, then run **BST Insert** and
   **AVL Insert** back to back. The plain BST collapses into a list of height 15;
   the AVL rotates its way to height 4.
@@ -280,6 +306,8 @@ js/
   main.js               wires everything together
   registry.js           the catalogue — which algorithms exist, in which category
   inputs.js             the controls under the stage, per input type
+  custom-input.mjs      reading typed values, and what each input allows
+  shared/hash.mjs       the URL hash: reading and writing every link form
   engine/player.js      records frames, then plays / pauses / steps / scrubs
   views/                one renderer per kind of picture
     draw.js               shared canvas helpers

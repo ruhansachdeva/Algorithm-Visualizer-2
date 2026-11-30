@@ -1,4 +1,5 @@
 import { random, reseed } from './rng.js';
+import { parseValues, encodeValues, decodeValues, LIMITS, BOGO_MOST } from './custom-input.mjs';
 
 /* ============================================================
    Input controls
@@ -13,11 +14,12 @@ import { random, reseed } from './rng.js';
    ============================================================ */
 
 export const state = {
-  array:  { size: 30, dist: 'random', data: null },
-  search: { size: 24, target: 7, data: null, presorted: true },
+  // `typed` is true while the data is what someone typed, not generated.
+  array:  { size: 30, dist: 'random', data: null, typed: false },
+  search: { size: 24, target: 7, data: null, presorted: true, typed: false, pickedTarget: false },
   kth:    { size: 24, k: 11, data: null },
   graph:  { size: 9, extra: 0.35, negativeCycle: false, cache: null, key: '' },
-  tree:   { size: 10, sorted: false, values: null, target: null },
+  tree:   { size: 10, sorted: false, values: null, target: null, typed: false },
   segment:{ size: 8, values: null, from: 2, to: 5 },
   string: { text: 'ABACADABRABRACADABRA', pattern: 'ABRA' },
   words:  { list: 'CAT, CAR, CARD, CARE, DOG, DO, DONE', target: 'CARD' },
@@ -306,6 +308,18 @@ function slider(labelText, { min, max, value, step = 1 }, onInput) {
     onInput(Number(input.value));
   });
   f.append(input, val);
+  /**
+   * Move the slider to match a change made elsewhere, without firing it.
+   * A typed list can be shorter than the slider's minimum (two values
+   * against four for sorting), so the range widens to fit rather than
+   * the thumb sitting at 4 beside a label saying 2. The next rebuild
+   * puts the normal range back.
+   */
+  f.setValue = (v) => {
+    if (v < Number(input.min)) input.min = v;
+    input.value = v;
+    val.textContent = String(v);
+  };
   return f;
 }
 
@@ -341,7 +355,135 @@ function numberBox(labelText, value, onChange, { min, max } = {}) {
   return f;
 }
 
+/**
+ * A "your own" field: type numbers, and the run follows as you type.
+ *
+ * Anything the parser could not use is explained in a line beside the
+ * field. While what has been typed is not enough to run on, the last
+ * good run stays on screen and the field is marked, rather than the
+ * stage flickering to an error on every keystroke.
+ *
+ * @param {object} rules       a row of LIMITS (custom-input.mjs)
+ * @param {number[]|null} now  the values in use, if they were typed
+ * @param {(values:number[])=>void} onValues  called with each usable list
+ */
+function typedField(rules, now, onValues) {
+  const f = field('your own');
+  f.classList.add('typed-field');
+  const input = el('input', 'typed');
+  input.type = 'text';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.placeholder = 'e.g. 5, 3, 8, 1';
+  input.setAttribute('aria-label', 'Type your own values, separated by commas or spaces');
+  input.value = now ? now.join(', ') : '';
+  const note = el('span', 'typed-note');
+  note.setAttribute('aria-live', 'polite');
+
+  const show = ({ ok, notes }) => {
+    input.classList.toggle('invalid', !ok && input.value.trim() !== '');
+    note.textContent = input.value.trim() ? notes.join(' · ') : '';
+  };
+
+  input.addEventListener('input', () => {
+    const parsed = parseValues(input.value, rules);
+    show(parsed);
+    if (parsed.ok) onValues(parsed.values);
+  });
+
+  // Something typed earlier, or arriving in a link, may already need a note.
+  if (now) show(parseValues(input.value, rules));
+
+  f.append(input, note);
+  /** Empty the field, for when a generator takes over again. */
+  f.clear = () => { input.value = ''; show({ ok: true, notes: [] }); };
+  /** Explain something the field's owner did to the values. */
+  f.say = (text) => { note.textContent = text; };
+  return f;
+}
+
 export const ui = { el, field, slider, button, selectBox, numberBox };
+
+/* ───────────────────── typed values ───────────────── */
+
+/** True if every value is at least the one before it (`strict`: greater). */
+const ascending = (a, strict = false) =>
+  a.every((v, i) => i === 0 || (strict ? a[i - 1] < v : a[i - 1] <= v));
+
+/**
+ * What taking on a typed list means for each input's state. Shared by
+ * the fields, as someone types, and by links that arrive with values.
+ */
+const adoptTyped = {
+  array(values) {
+    const s = state.array;
+    Object.assign(s, { typed: true, data: values, size: values.length });
+  },
+  search(values) {
+    const s = state.search;
+    // The typed order decides "list order", not the other way round.
+    Object.assign(s, { typed: true, data: values, size: values.length, presorted: ascending(values) });
+    // As for trees below: a leftover target is almost never in a typed
+    // list. The last value typed is the worst case for Linear Search on
+    // an unsorted list, which is the one worth watching.
+    if (!s.pickedTarget) s.target = values[values.length - 1];
+  },
+  tree(values) {
+    const s = state.tree;
+    Object.assign(s, { typed: true, values, size: values.length, sorted: values.length > 1 && ascending(values, true) });
+    // A target left over from the generated keys would almost never be
+    // in the typed ones, and every search would end "not found". Unless
+    // someone typed a target themselves, follow the last key typed: it
+    // is always a leaf, so the search has the whole way down to go. (The
+    // first would be the root, found in one comparison, and the field
+    // fills in order.)
+    if (!s.pickedTarget) s.target = values[values.length - 1];
+  },
+};
+
+/** The parser's rules for one algorithm, or null if it takes no typed values. */
+function typedRules(algo) {
+  const rules = LIMITS[algo.input];
+  if (!rules || !adoptTyped[algo.input]) return null;
+  // Bogo Sort averages n·n! shuffles, so it gets a ceiling of its own.
+  return algo.id === 'bogo' ? { ...rules, most: BOGO_MOST } : rules;
+}
+
+/** The values in use, ready for the URL, if they were typed; otherwise null. */
+export function typedValues(algo) {
+  const rules = typedRules(algo);
+  const s = state[algo.input];
+  if (!rules || !s?.typed) return null;
+  // Trimmed to what this algorithm actually runs on, so a Bogo Sort link
+  // says nine values and not the thirty the other sorts are using.
+  return encodeValues((algo.input === 'tree' ? s.values : s.data).slice(0, rules.most));
+}
+
+/**
+ * Take on values that arrived in a link. They go through the same parser
+ * as typing does, so a hand-edited link cannot smuggle in anything the
+ * field would have refused. Returns false if nothing usable was left.
+ */
+export function applyTypedValues(algo, text) {
+  const rules = typedRules(algo);
+  if (!rules) return false;
+  const { values, ok } = parseValues(decodeValues(text).join(' '), rules);
+  if (!ok) return false;
+  adoptTyped[algo.input](values);
+  return true;
+}
+
+/**
+ * Hand an input back to the generator, for a link that names no values.
+ * The data is dropped so the next build makes it afresh from the seed.
+ */
+export function clearTypedValues(algo) {
+  const s = state[algo.input];
+  if (!typedRules(algo) || !s?.typed) return false;
+  s.typed = false;
+  if (algo.input === 'tree') s.values = null; else s.data = null;
+  return true;
+}
 
 /* ───────────────────── per-type controls ───────────────── */
 
@@ -362,25 +504,48 @@ const builders = {
     const s = state.array;
     if (!s.data || s.data.length !== s.size) s.data = generateArray(s.size, s.dist);
 
+    // Bogo Sort's ceiling, from typedRules. A generated array is simply
+    // made smaller, as it always was. Typed values are left alone in the
+    // shared state and only Bogo Sort is handed the first nine: the
+    // arrow keys walk straight through it, and passing by should not
+    // cost every other sort the rest of a list someone typed.
+    const bogo = algo.id === 'bogo';
+    const { most } = typedRules(algo);
+    if (bogo && s.size > BOGO_MOST && !s.typed) {
+      s.size = 8;
+      s.data = generateArray(8, s.dist);
+    }
+    const unused = bogo && s.typed ? Math.max(0, s.data.length - BOGO_MOST) : 0;
+
+    // Every generator control hands the data back to the generator.
+    const generated = () => { s.typed = false; typed.clear(); };
+
+    const sizeField = slider('items', { min: 4, max: most, value: Math.min(s.size, most) }, (v) => {
+      generated();
+      s.size = v;
+      s.data = generateArray(v, s.dist);
+      rerun();
+    });
+    const typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
+      adoptTyped.array(values);
+      sizeField.setValue(values.length);
+      rerun();
+    });
+
     box.append(
-      slider('items', { min: 4, max: algo.id === 'bogo' ? 9 : 120, value: Math.min(s.size, algo.id === 'bogo' ? 9 : 120) }, (v) => {
-        s.size = v;
-        s.data = generateArray(v, s.dist);
-        rerun();
-      }),
+      sizeField,
       selectBox('shape', DISTRIBUTIONS, s.dist, (v) => {
+        generated();
         s.dist = v;
         s.data = generateArray(s.size, v);
         rerun();
       }),
-      button('new array', () => { reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
+      button('new array', () => { generated(); reseed(); s.data = generateArray(s.size, s.dist); rerun(); }),
+      typed,
     );
+    if (unused) typed.say(`Bogo Sort uses the first ${BOGO_MOST}; at 10 or more it averages tens of millions of shuffles`);
 
-    if (algo.id === 'bogo' && s.size > 9) {
-      s.size = 8;
-      s.data = generateArray(8, s.dist);
-    }
-    return () => ({ array: s.data });
+    return () => ({ array: bogo ? s.data.slice(0, BOGO_MOST) : s.data });
   },
 
   /* ── a list and a target, for searching ── */
@@ -394,46 +559,72 @@ const builders = {
       while (pool.size < s.size) pool.add(1 + Math.floor(random() * 99));
       s.data = [...pool];
       if (s.presorted) s.data.sort((a, b) => a - b);
+      s.typed = false;
+      // A target chosen for the old list says nothing about the new one.
+      s.pickedTarget = false;
+      typed?.clear();
     };
-    const inOrder = (a) => a.every((v, i) => i === 0 || a[i - 1] <= v);
-    if (!s.data || s.data.length !== s.size || (s.presorted && !inOrder(s.data))) regen();
+    let typed = null;
+    if (!s.data || s.data.length !== s.size || (s.presorted && !ascending(s.data))) regen();
 
-    const targetField = numberBox('target', s.target, (v) => { s.target = v; rerun(); });
+    const targetField = numberBox('target', s.target, (v) => { s.target = v; s.pickedTarget = true; rerun(); });
     if (s.target === null || s.target === undefined) s.target = s.data[Math.floor(random() * s.data.length)];
+    const showTarget = () => { targetField.querySelector('input').value = s.target; };
+
+    const sizeField = slider('items', { min: 4, max: 90, value: s.size }, (v) => { s.size = v; regen(); rerun(); });
+    // A dropdown rather than a toggle button: "list: sorted" read as a
+    // label rather than a control, so nobody found it.
+    const orderField = selectBox('list order', [['sorted', 'already sorted'], ['unsorted', 'unsorted']],
+      s.presorted ? 'sorted' : 'unsorted', (v) => {
+        s.presorted = v === 'sorted';
+        regen();
+        rebuild(box, algo, rerun);
+      });
+
+    const hintText = () => (!s.presorted && needsSorted
+      ? 'the list is unsorted, so this algorithm must sort it first — and the sort is counted'
+      : needsSorted
+        ? 'try "list: unsorted" — binary-style searches have to sort first, and that is not free'
+        : 'this one works on any order, which is the whole point of the unsorted option');
+    const hint = el('span', 'field', hintText());
+    hint.style.opacity = '.7';
+
+    // A typed list is used in the order it was typed. Whether that order
+    // is sorted decides the list-order setting, not the other way round:
+    // typing an unsorted list for Binary Search should show the cost of
+    // sorting it, which is the lesson that setting exists to teach.
+    typed = typedField(typedRules(algo), s.typed ? s.data : null, (values) => {
+      adoptTyped.search(values);
+      showTarget();
+      orderField.querySelector('select').value = s.presorted ? 'sorted' : 'unsorted';
+      hint.textContent = hintText();
+      sizeField.setValue(values.length);
+      rerun();
+    });
 
     box.append(
-      slider('items', { min: 4, max: 90, value: s.size }, (v) => { s.size = v; regen(); rerun(); }),
+      sizeField,
       targetField,
-      // A dropdown rather than a toggle button: "list: sorted" read as a
-      // label rather than a control, so nobody found it.
-      selectBox('list order', [['sorted', 'already sorted'], ['unsorted', 'unsorted']],
-        s.presorted ? 'sorted' : 'unsorted', (v) => {
-          s.presorted = v === 'sorted';
-          regen();
-          rebuild(box, algo, rerun);
-        }),
+      orderField,
+      // Either button is a choice, so typing more values keeps it.
       button('pick one that exists', () => {
         s.target = s.data[Math.floor(random() * s.data.length)];
-        targetField.querySelector('input').value = s.target;
+        s.pickedTarget = true;
+        showTarget();
         rerun();
       }),
       button('pick a missing one', () => {
         let t = 0;
         do { t = 1 + Math.floor(random() * 99); } while (s.data.includes(t));
         s.target = t;
-        targetField.querySelector('input').value = t;
+        s.pickedTarget = true;
+        showTarget();
         rerun();
       }),
       button('new list', () => { reseed(); regen(); rerun(); }),
+      typed,
+      hint,
     );
-
-    const hint = el('span', 'field', !s.presorted && needsSorted
-      ? 'the list is unsorted, so this algorithm must sort it first — and the sort is counted'
-      : needsSorted
-        ? 'try "list: unsorted" — binary-style searches have to sort first, and that is not free'
-        : 'this one works on any order, which is the whole point of the unsorted option');
-    hint.style.opacity = '.7';
-    box.append(hint);
 
     return () => ({ array: s.data, target: s.target, presorted: s.presorted });
   },
@@ -912,6 +1103,7 @@ const builders = {
   tree(box, algo, rerun) {
     const s = state.tree;
     const wantsTarget = algo.id === 'bst-search' || algo.id === 'bst-delete';
+    let typed = null;
 
     const regen = () => {
       // distinct values, so "the" node for a key is unambiguous
@@ -920,32 +1112,53 @@ const builders = {
       s.values = [...pool];
       if (s.sorted) s.values.sort((a, b) => a - b);
       s.target = s.values[Math.floor(random() * s.values.length)];
+      s.pickedTarget = false;
+      s.typed = false;
+      typed?.clear();
     };
     if (!s.values || s.values.length !== s.size) regen();
 
     const targetField = wantsTarget
-      ? numberBox('target', s.target, (v) => { s.target = v; rerun(); })
+      ? numberBox('target', s.target, (v) => { s.target = v; s.pickedTarget = true; rerun(); })
       : null;
+    const showTarget = () => { if (targetField) targetField.querySelector('input').value = s.target; };
 
-    box.append(
-      slider('values', { min: 3, max: 24, value: s.size }, (v) => { s.size = v; regen(); if (targetField) targetField.querySelector('input').value = s.target; rerun(); }),
-      button(s.sorted ? 'input: sorted' : 'input: shuffled', (b) => {
-        s.sorted = !s.sorted;
-        b.textContent = s.sorted ? 'input: sorted' : 'input: shuffled';
-        b.classList.toggle('on', s.sorted);
-        regen();
-        if (targetField) targetField.querySelector('input').value = s.target;
-        rerun();
-      }, { active: s.sorted }),
-      button('new values', () => { reseed(); regen(); if (targetField) targetField.querySelector('input').value = s.target; rerun(); }),
-    );
-    if (targetField) box.append(targetField);
+    const sizeField = slider('values', { min: 3, max: 24, value: s.size }, (v) => { s.size = v; regen(); showTarget(); rerun(); });
+    const orderLabel = () => (s.sorted ? 'input: sorted' : 'input: shuffled');
+    const orderButton = button(orderLabel(), (b) => {
+      s.sorted = !s.sorted;
+      b.textContent = orderLabel();
+      b.classList.toggle('on', s.sorted);
+      regen();
+      showTarget();
+      rerun();
+    }, { active: s.sorted });
 
-    const hint = el('span', 'field', s.sorted
+    const hintText = () => (s.sorted
       ? 'sorted input is the worst case — compare BST Insert with AVL Insert on it'
       : 'try "input: sorted" and compare BST Insert against AVL Insert');
+    const hint = el('span', 'field', hintText());
     hint.style.opacity = '.7';
-    box.append(hint);
+
+    // Typed keys go in in the order they were typed, which is the whole
+    // point: the shape of a BST is decided by insertion order.
+    typed = typedField(typedRules(algo), s.typed ? s.values : null, (values) => {
+      adoptTyped.tree(values);
+      orderButton.textContent = orderLabel();
+      orderButton.classList.toggle('on', s.sorted);
+      hint.textContent = hintText();
+      showTarget();
+      sizeField.setValue(values.length);
+      rerun();
+    });
+
+    box.append(
+      sizeField,
+      orderButton,
+      button('new values', () => { reseed(); regen(); showTarget(); rerun(); }),
+    );
+    if (targetField) box.append(targetField);
+    box.append(typed, hint);
 
     return () => ({ values: s.values, target: s.target });
   },
