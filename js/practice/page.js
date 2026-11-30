@@ -25,7 +25,7 @@
 import { findAlgo, VIEWS } from '../registry.js';
 import { initTheme, wireTheme, navElement, lastAlgo, requireMarkup } from '../shared/chrome.js';
 import { BANK, KINDS, withShuffledOptions } from './bank.mjs';
-import { generate } from './generate.mjs';
+import { generate, GENERATED_KINDS } from './generate.mjs';
 import * as progress from './progress.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -88,7 +88,7 @@ let answered = false;
  */
 function refill() {
   const written = BANK.filter((q) => enabled.has(q.kind));
-  const wantsGenerated = enabled.has('predict') || enabled.has('trace');
+  const wantsGenerated = GENERATED_KINDS.some((k) => enabled.has(k));
   const made = wantsGenerated
     ? generate(14, String(Date.now())).filter((q) => enabled.has(q.kind))
     : [];
