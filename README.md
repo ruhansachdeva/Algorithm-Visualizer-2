@@ -23,7 +23,7 @@ run you were looking at — for example
 |---|---|
 | **[Visualize](https://ruhansachdeva.github.io/Algorithm-Visualizer-2/)** | Watch one run, step by step, with the controls to scrub and race. |
 | **[Learn](https://ruhansachdeva.github.io/Algorithm-Visualizer-2/learn.html)** | Where the cost comes from — and the algorithm actually run at a range of input sizes, with the predicted curve drawn over the measurement. |
-| **[Practice](https://ruhansachdeva.github.io/Algorithm-Visualizer-2/practice.html)** | Five kinds of question that check whether any of it stuck. |
+| **[Practice](https://ruhansachdeva.github.io/Algorithm-Visualizer-2/practice.html)** | Six kinds of question that check whether any of it stuck. |
 
 ## Running it locally
 
@@ -221,7 +221,7 @@ big-O and the hardest thing to show in a table.
 
 ## Practice
 
-Five formats, from two sources.
+Six formats, from two sources.
 
 Generated from real runs, so the answer is read off an actual execution and
 the supply is unlimited:
@@ -229,6 +229,10 @@ the supply is unlimited:
 - **Predict the next step** — a run paused at a comparison, drawn with the
   same canvas the visualizer uses. Do those two swap?
 - **Trace it by hand** — an exact small input, and a question about the count.
+- **Guess the algorithm**: a whole run plays on a loop with the name
+  hidden. Which sort, search or maze generator is it? A wrong option is
+  only offered if its own run on the same input would look different,
+  and each one says what it would have looked like instead.
 
 Written, because the question is the judgement:
 

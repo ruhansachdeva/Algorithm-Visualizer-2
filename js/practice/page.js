@@ -4,12 +4,12 @@
    The missing half of IDEAS.md: the app explained algorithms well and
    never once checked whether any of it landed.
 
-   Five formats, from two sources. "Predict the next step" and "trace it
-   by hand" are generated from real runs, so there is an endless supply
-   and the answer is read off an actual execution rather than typed in by
-   someone who might be wrong. The other three — which algorithm would
-   you use, spot the complexity, find the bug — are written, because the
-   question *is* the judgement.
+   Six formats, from two sources. "Predict the next step", "trace it
+   by hand" and "guess the algorithm" are generated from real runs, so
+   there is an endless supply and the answer is read off an actual
+   execution rather than typed in by someone who might be wrong. The
+   other three (which algorithm would you use, spot the complexity, find
+   the bug) are written, because the question *is* the judgement.
 
    Two deliberate choices about how it behaves:
 
