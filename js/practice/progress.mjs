@@ -97,7 +97,12 @@ export function byAlgo() { return { ...read().byAlgo }; }
 export function needsRevisit() {
   const p = read();
   return Object.entries(p.answers)
-    .filter(([, s]) => s.lastRight === false)
+    // Generated questions are made fresh for every batch, so their ids
+    // never recur and one answered wrongly can never be queued again.
+    // Counting them promised a revisit that would not come, and the
+    // number only grew. They still count toward the score and the
+    // per-kind tallies.
+    .filter(([id, s]) => s.lastRight === false && !id.startsWith('gen:'))
     .sort((a, b) => a[1].lastAt - b[1].lastAt)
     .map(([id]) => id);
 }

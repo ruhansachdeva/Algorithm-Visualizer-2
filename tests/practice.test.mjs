@@ -242,6 +242,14 @@ export async function run() {
     equal(progress.needsRevisit().length, 0, 'a corrected question should leave the revisit list');
     equal(progress.stats().streak, 2, 'two right in a row');
 
+    // A generated question answered wrongly can never come back, since
+    // its id is never made again, so it must not be promised as a revisit
+    // (review on #30). It still counts as answered and as wrong.
+    progress.record({ id: 'gen:guess:quick:batch:3', kind: 'guess', algo: 'quick', right: false });
+    equal(progress.needsRevisit().length, 0, 'a wrong generated answer was promised as a revisit');
+    equal(progress.stats().answered, 5, 'a generated answer should still count as answered');
+    equal(progress.byKind().guess?.wrong, 1, 'a wrong generated answer should still count against its kind');
+
     /* ── ordering: unseen first, then wrong, then settled ── */
     const qs = [{ id: 'q1' }, { id: 'q2' }, { id: 'fresh' }];
     progress.record({ id: 'q2', kind: 'choose', right: false });
