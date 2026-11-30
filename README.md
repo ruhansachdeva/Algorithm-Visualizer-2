@@ -85,28 +85,6 @@ the link's author was looking at** — the trailing seed reproduces the input
 exactly, so a link to a specific moment really does show that moment. The ⧉
 button in the header copies one.
 
-## Sound
-
-The **♪** button beside loop, or `s`, lets you hear a sort or a search
-run. It starts off, and remembers your choice.
-
-Each step plays a short tone for the bars being moved, or else the ones
-being compared, or else the cursor: low for small values, high for
-large ones, stretched to the range of whatever array is on screen.
-Counting, bucket and radix sort climb through their tallies row when no
-bar is lit. A finished sort resolves into one rising sweep.
-
-Sorts sound nothing alike. Bubble Sort is a slow wobbling climb, Quick
-Sort a spray that keeps settling, Radix Sort a run of sweeps, and Bogo
-Sort is silent, because it never highlights anything: every bar moves
-at once.
-
-In a race, the left side plays on the left and the right side on the
-right.
-
-Sound covers the bar chart for now. On other views the button fades
-and says so.
-
 ## Race mode
 
 The **race** dropdown next to the speed slider runs a second algorithm beside
@@ -131,6 +109,28 @@ only ever offers sensible opponents.
 
 On the pathfinding board you can **drag to draw walls** and **drag S or G** to
 move the start and goal.
+
+## Sound
+
+The **♪** button beside loop, or `s`, lets you hear a sort or a search
+run. It starts off, and remembers your choice.
+
+Each step plays a short tone for the bars being moved, or else the ones
+being compared, or else the cursor: low for small values, high for
+large ones, stretched to the range of whatever array is on screen.
+Counting, bucket and radix sort climb through their tallies row when no
+bar is lit. A finished sort resolves into one rising sweep.
+
+Sorts sound nothing alike. Bubble Sort is a slow wobbling climb, Quick
+Sort a spray that keeps settling, Radix Sort a run of sweeps, and Bogo
+Sort is silent, because it never highlights anything: every bar moves
+at once.
+
+In a race, the left side plays on the left and the right side on the
+right.
+
+Sound covers the bar chart for now. On other views the button fades
+and says so.
 
 ## What's in it
 
