@@ -15,12 +15,15 @@
  * tell: what on screen gives it away. A tell is the explanation when
  * it is the answer, and the reason against it when it is not.
  *
- * Left out on purpose: Bogo Sort (a clip of it is just noise), Timsort
- * (on random input it is insertion sort and then merges, so it is two
- * other answers at once), Gnome Sort (Insertion Sort, step for step on
- * screen), Odd-Even Sort (Bubble Sort in a different order), and
- * Dijkstra on the grid (on an unweighted board it is BFS frame for
- * frame).
+ * Left out on purpose, because a person watching could not reasonably
+ * tell them from something already in the pool: Bogo Sort (a clip of
+ * it is just noise), Timsort (on random input it is insertion sort and
+ * then merges, so two other answers at once), Gnome Sort (insertion
+ * sort done with swaps: the same bars move in the same order), Odd-Even
+ * Sort (neighbour swaps like Bubble Sort, in an order that is hard to
+ * tell from it in a short clip), and Dijkstra on the grid (on an
+ * unweighted board it spreads in the same diamond as BFS; the frames
+ * differ in tie-breaking, not in anything you could see).
  */
 export const POOLS = {
   sorting: {
@@ -63,3 +66,58 @@ export const POOLS = {
     },
   },
 };
+
+/* ───────────────────── clips ───────────────────── */
+
+/** Frames in a clip: about six seconds at the page's playback rate. */
+export const CLIP_FRAMES = 150;
+
+/**
+ * A whole run, thinned to at most `most` frames, evenly spaced and always
+ * keeping the first and the last. The last matters most: it is the
+ * finished maze, or the path the search settled on.
+ */
+export function sampleClip(frames, most = CLIP_FRAMES) {
+  if (frames.length <= most) return frames.slice();
+  const out = [];
+  for (let k = 0; k < most; k++) out.push(frames[Math.round((k * (frames.length - 1)) / (most - 1))]);
+  return out;
+}
+
+/**
+ * What a frame looks like, as a string: the values and highlights for
+ * the bar chart, the cell states for the board. Two frames with the same
+ * key are drawn the same.
+ */
+export function frameKey(frame) {
+  if (frame.cells) return Array.prototype.join.call(frame.cells, '');
+  return JSON.stringify([
+    frame.array, frame.compare ?? null, frame.swap ?? null,
+    frame.pivot ?? null, frame.cursor ?? null, frame.aux?.values ?? null,
+  ]);
+}
+
+/**
+ * Would someone watching tell these two runs apart?
+ *
+ * Not "are they identical": A* and greedy best-first on a sparse board
+ * can differ by a handful of cells and still look like the same clip.
+ * So: different if one takes noticeably longer, or if at least a third
+ * of 24 matching moments (by progress through each run) are drawn
+ * differently.
+ */
+export function looksDifferent(a, b) {
+  const longer = Math.max(a.length, b.length);
+  const shorter = Math.max(1, Math.min(a.length, b.length));
+  if (longer / shorter > 1.25) return true;
+
+  const MOMENTS = 24;
+  let differ = 0;
+  for (let k = 0; k < MOMENTS; k++) {
+    const t = k / (MOMENTS - 1);
+    const fa = a[Math.round(t * (a.length - 1))];
+    const fb = b[Math.round(t * (b.length - 1))];
+    if (frameKey(fa) !== frameKey(fb)) differ++;
+  }
+  return differ >= MOMENTS / 3;
+}
