@@ -36,7 +36,7 @@ export function record(gen, cap = 60000) {
 }
 
 /** Slider position (1–100) -> delay between steps in milliseconds. */
-function speedToDelay(slider) {
+export function speedToDelay(slider) {
   const t = (slider - 1) / 99;          // 0 .. 1
   return 500 * Math.pow(0.0085, t);     // 500ms (slow) .. ~4ms (fast)
 }

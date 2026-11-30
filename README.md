@@ -77,6 +77,7 @@ In VS Code, the **Live Server** extension works too: right-click `index.html`
 | `r` | back to the start |
 | `n` | regenerate the input and re-run |
 | `Home` / `End` | first / last step |
+| `s` | sound on / off |
 
 You can also drag the scrubber to any point, and the URL carries your place.
 `#quick@120~k3f` opens Quick Sort, paused at step 120, **on the same array
@@ -131,6 +132,28 @@ only ever offers sensible opponents.
 
 On the pathfinding board you can **drag to draw walls** and **drag S or G** to
 move the start and goal.
+
+## Sound
+
+The **♪** button beside loop, or `s`, lets you hear a sort or a search
+run. It starts off, and remembers your choice.
+
+Each step plays a short tone for the bars being moved, or else the ones
+being compared, or else the cursor: low for small values, high for
+large ones, stretched to the range of whatever array is on screen.
+Counting, bucket and radix sort climb through their tallies row when no
+bar is lit. A finished sort resolves into one rising sweep.
+
+Sorts sound nothing alike. Bubble Sort is a slow wobbling climb, Quick
+Sort a spray that keeps settling, Radix Sort a run of sweeps, and Bogo
+Sort is silent, because it never highlights anything: every bar moves
+at once.
+
+In a race, the left side plays on the left and the right side on the
+right.
+
+Sound covers the bar chart for now. On other views the button fades
+and says so.
 
 ## What's in it
 
@@ -309,6 +332,8 @@ js/
   custom-input.mjs      reading typed values, and what each input allows
   shared/hash.mjs       the URL hash: reading and writing every link form
   engine/player.js      records frames, then plays / pauses / steps / scrubs
+  engine/tones.mjs      which bars a frame sounds, and at what pitch
+  engine/sound.js       plays those tones through Web Audio
   views/                one renderer per kind of picture
     draw.js               shared canvas helpers
     array-view.js         bar chart        (sorting, searching)

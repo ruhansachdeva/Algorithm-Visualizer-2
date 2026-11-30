@@ -15,6 +15,7 @@ const SUITES = [
   './complexity.test.mjs',
   './practice.test.mjs',
   './sorting.test.mjs',
+  './tones.test.mjs',
   './searching.test.mjs',
   './pathfinding.test.mjs',
   './graphs.test.mjs',
