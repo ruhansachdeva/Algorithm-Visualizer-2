@@ -773,13 +773,35 @@ $('btn-reset').addEventListener('click', () => player.reset());
 $('btn-end').addEventListener('click', () => player.toEnd());
 
 const soundBtn = $('btn-sound');
-soundBtn.addEventListener('click', () => {
-  sound.enabled = !sound.enabled;
-  // The click is what browsers wait for before allowing audio.
-  if (sound.enabled) sound.unlock();
-  soundBtn.classList.toggle('on', sound.enabled);
-  soundBtn.setAttribute('aria-pressed', String(sound.enabled));
-});
+/** Sound on or off. A preference like speed and loop, so it persists. */
+function setSound(on) {
+  sound.enabled = on;
+  // A click or key press is what browsers wait for before allowing
+  // audio, and every caller of this is inside one, except the start-up
+  // restore below, which waits for the first one instead.
+  if (on) sound.unlock();
+  soundBtn.classList.toggle('on', on);
+  soundBtn.setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('av2:sound', on ? '1' : ''); } catch {}
+}
+soundBtn.addEventListener('click', () => setSound(!sound.enabled));
+
+try {
+  if (localStorage.getItem('av2:sound')) {
+    sound.enabled = true;
+    soundBtn.classList.add('on');
+    soundBtn.setAttribute('aria-pressed', 'true');
+    // Turned on in an earlier visit: audio is allowed from the first
+    // interaction with this one.
+    const wake = () => {
+      sound.unlock();
+      window.removeEventListener('pointerdown', wake, true);
+      window.removeEventListener('keydown', wake, true);
+    };
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', wake, true);
+  }
+} catch {}
 
 const loopBtn = $('btn-loop');
 loopBtn.addEventListener('click', () => {
@@ -936,6 +958,9 @@ window.addEventListener('keydown', (e) => {
     case '/': e.preventDefault(); dom.filter.focus(); dom.filter.select(); return;
     case 't': case 'T':
       applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+      return;
+    case 's': case 'S':
+      setSound(!sound.enabled);
       return;
   }
   if (!help.hidden) return;   // the overlay swallows playback keys
